@@ -10,6 +10,7 @@ import { installParticipantCreationRoute } from "./participant-creation-route.js
 import { installBroadcastMessageRoutes } from "./broadcast-message-routes.js";
 import { installEvolutionRequestRoutes } from "./evolution-request-routes.js";
 import { installChallengeRoutes } from "./challenge-routes.js";
+import { installMonthlyCprRoutes } from "./monthly-cpr-routes.js";
 import { installChatRoutes } from "./chat-routes.js";
 import { installBuddyRoutes } from "./buddy-routes.js";
 import { installAuthSessionRoutes } from "./auth-session-routes.js";
@@ -135,6 +136,7 @@ installExplicitAdminUserRoutes(app, {
 installBroadcastMessageRoutes(app, { requireAuth, requireAdmin, pool });
 installEvolutionRequestRoutes(app, { requireAuth, requireAdmin, pool });
 installChallengeRoutes(app, { requireAuth, requireAdmin, pool });
+installMonthlyCprRoutes(app, { requireAuth, pool });
 installChatRoutes(app, { requireAuth, requireAdmin, pool });
 installBuddyRoutes(app, { requireAuth, pool });
 installRealisationManagementRoutes(app, { requireAuth, pool });

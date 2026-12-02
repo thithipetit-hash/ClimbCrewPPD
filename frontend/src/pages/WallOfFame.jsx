@@ -14,6 +14,9 @@ export default function WallOfFame({
 }) {
   const [kudoStats, setKudoStats] = React.useState([]);
   const [kudoStatsError, setKudoStatsError] = React.useState("");
+  const [monthlyCpr, setMonthlyCpr] = React.useState(null);
+  const [monthlyCprMonth, setMonthlyCprMonth] = React.useState("");
+  const [monthlyCprError, setMonthlyCprError] = React.useState("");
 
   React.useEffect(() => {
     if (!USE_API) return undefined;
@@ -34,10 +37,26 @@ export default function WallOfFame({
     };
   }, []);
 
+  React.useEffect(() => {
+    if (!USE_API) return undefined;
+    let mounted = true;
+    setMonthlyCpr(null);
+    setMonthlyCprError("");
+    apiFetch("/monthly-cpr/ranking" + (monthlyCprMonth ? "?month=" + encodeURIComponent(monthlyCprMonth) : ""))
+      .then(data => { if (mounted) setMonthlyCpr(data); })
+      .catch(error => { if (mounted) setMonthlyCprError(String(error.message || error)); });
+    return () => { mounted = false; };
+  }, [monthlyCprMonth]);
+
   return (
     <WallOfFameSection
       wallOfFameCategories={wallOfFameCategories}
       kudoStats={kudoStats}
+      monthlyCpr={monthlyCpr}
+      monthlyCprMonth={monthlyCprMonth}
+      setMonthlyCprMonth={setMonthlyCprMonth}
+      monthlyCprError={monthlyCprError}
+      monthlyCprLoading={USE_API && !monthlyCpr && !monthlyCprError}
       kudoStatsError={kudoStatsError}
       getPassportStyle={getPassportStyle}
       getPassportDotStyle={getPassportDotStyle}

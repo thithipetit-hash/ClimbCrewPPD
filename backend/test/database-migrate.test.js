@@ -52,6 +52,7 @@ test("un seul répertoire canonique conserve toutes les versions historiques dan
     "034_participant_birth_year_ffme.sql",
     "035_cotisation_precedente.sql",
     "036_christmas_challenge.sql",
+    "037_monthly_cpr.sql",
   ]);
   assert.equal(new Set(versions).size, versions.length);
   assert.ok(migrations.every((migration) => migration.source === "database"));

@@ -53,6 +53,7 @@ import { installBackupRoutes } from "../backup-routes.js";
 import { createBackup, startBackupScheduler } from "../backup-service.js";
 import { installVideoAnalysisSettingsRoutes } from "../video-analysis-settings-routes.js";
 import { getPool } from "./database.js";
+import { startMonthlyCprScheduler } from "../monthly-cpr-service.js";
 import { transferCotisationsToPreviousYear } from "./cotisation-service.js";
 import { recalculateOwnStatisticsAndCpr, resetOwnCpr } from "./participant-cpr-reset-service.js";
 import { sendTokenConfirmationPage } from "../token-confirmation-page.js";
@@ -187,4 +188,5 @@ export async function startAdminUserSchedulers() {
   startBackupScheduler();
   await startAccessLogRetentionScheduler();
   await startSecurityRetentionScheduler();
+  await startMonthlyCprScheduler(getPool());
 }

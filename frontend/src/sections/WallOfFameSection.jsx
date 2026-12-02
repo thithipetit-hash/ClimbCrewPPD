@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { fullName } from "../lib/domain.js";
 import { buildKudoRanking } from "../lib/kudo-ranking.js";
+import { formatCprMonth, monthlyCprEntries } from "../lib/monthly-cpr.js";
 import { FFME_ADULT_CATEGORIES } from "../../../shared/ffme-age-categories.js";
 import { UNSPECIFIED_FFME_CATEGORY } from "../lib/wall-of-fame-filters.js";
 
@@ -8,6 +9,11 @@ export default function WallOfFameSection({
   wallOfFameCategories,
   kudoStats = [],
   kudoStatsError = "",
+  monthlyCpr = null,
+  monthlyCprMonth = "",
+  setMonthlyCprMonth,
+  monthlyCprError = "",
+  monthlyCprLoading = false,
   getPassportStyle,
   getPassportDotStyle,
   normalizePassport,
@@ -41,9 +47,16 @@ export default function WallOfFameSection({
     error: kudoStatsError,
   }), [eligibleParticipants, kudoMetric, kudoStats, kudoStatsError]);
 
+  const monthlyCprCategory = useMemo(() => ({
+    title: "Progression CPR du mois",
+    entries: monthlyCprEntries(monthlyCpr?.ranking, { sex: wallOfFameSexFilter, ageCategory: wallOfFameAgeFilter }),
+    error: monthlyCprError,
+    monthly: true,
+  }), [monthlyCpr, monthlyCprError, wallOfFameSexFilter, wallOfFameAgeFilter]);
+
   const displayedCategories = useMemo(
-    () => [...wallOfFameCategories, kudoCategory],
-    [wallOfFameCategories, kudoCategory],
+    () => [...wallOfFameCategories, monthlyCprCategory, kudoCategory],
+    [wallOfFameCategories, monthlyCprCategory, kudoCategory],
   );
 
   function toggleCategory(title) {
@@ -119,6 +132,11 @@ export default function WallOfFameSection({
                     category.title
                   )}
                 </h3>
+                {category.monthly && monthlyCpr?.months?.length > 0 && (
+                  <select aria-label="Mois du classement CPR" value={monthlyCprMonth || monthlyCpr.month} onChange={event => setMonthlyCprMonth(event.target.value)}>
+                    {monthlyCpr.months.map(month => <option key={month} value={month}>{formatCprMonth(month)}</option>)}
+                  </select>
+                )}
                 {isKudoCategory && (
                   <select
                     aria-label="Filtrer le champion des Kudos"
@@ -130,9 +148,12 @@ export default function WallOfFameSection({
                   </select>
                 )}
               </div>
+              {category.monthly && <p className="small">{monthlyCpr?.status === "final" ? "Classement définitif" : monthlyCpr?.status === "pending" ? "Clôture en attente" : "Classement provisoire"} · variation du CPR brut depuis le début du mois. Badge pour la meilleure progression positive, attribué à la clôture.</p>}
               <div className="stack" id={categoryId}>
                 {category.error ? (
                   <div className="muted-box" role="alert">{category.error}</div>
+                ) : category.monthly && monthlyCprLoading ? (
+                  <div className="muted-box" role="status">Chargement du classement CPR…</div>
                 ) : visibleEntries.length === 0 ? (
                   <div className="muted-box">Pas encore de classement.</div>
                 ) : (
@@ -156,7 +177,10 @@ export default function WallOfFameSection({
                         <span className="passport-dot" style={getPassportDotStyle(entry.participant)} aria-hidden="true" />
                         <span className="participant-name">{fullName(entry.participant)}</span>
                       </span>
-                      <strong style={{ color: "inherit" }}>{entry.displayValue}</strong>
+                      <span style={{ textAlign: "right" }}>
+                        <strong style={{ color: "inherit" }}>{entry.displayValue}</strong>
+                        {category.monthly && <small style={{ display: "block" }}>{entry.detail}</small>}
+                      </span>
                     </div>
                   ))
                 )}
