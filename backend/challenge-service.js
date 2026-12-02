@@ -1,3 +1,4 @@
+import { CHRISTMAS_KIND, christmasProgress, calculateChristmasRanking } from "./christmas-challenge.js";
 import {
   REALISATION_CRITERION_WEIGHTS,
   REALISATION_MODE_WEIGHTS,
@@ -132,6 +133,7 @@ export async function loadChallengeRoutes(db, challengeId) {
 }
 
 export async function calculateChallengeRanking(db, challenge, targetRoutes) {
+  if (challenge.criteria?.kind === CHRISTMAS_KIND) return calculateChristmasRanking(db, challenge);
   const routeIds = targetRoutes.map((route) => String(route.id));
   if (routeIds.length === 0) return [];
 
@@ -205,6 +207,7 @@ async function loadFrozenRanking(db, challengeId) {
             concat(p.prenom, ' ', p.nom) as "participantName",
             cr.rank,
             cr.score,
+            cr.objective_progress as "objectiveProgress",
             cr.completed_route_ids as "completedRouteIds",
             cr.final_scoring_at as "finalScoringAt",
             pb.metadata->>'distinction' as "challengeBadgeDistinction",
@@ -223,6 +226,7 @@ async function loadFrozenRanking(db, challengeId) {
   );
   return result.rows.map((row) => ({
     ...row,
+    ...(row.objectiveProgress || {}),
     rank: Number(row.rank),
     score: Number(row.score),
     finalScoringAt: isoDate(row.finalScoringAt),
@@ -245,6 +249,7 @@ export async function getChallengeDetail(db, challengeId, currentParticipantId =
   const myProgress = participantId
     ? {
         participantId,
+        ...(challenge.criteria?.kind === CHRISTMAS_KIND ? (myRanking || christmasProgress()) : {}),
         score: myRanking?.score || 0,
         rank: myRanking?.rank || null,
         completedRouteIds: myRanking?.completedRouteIds || [],
@@ -301,6 +306,11 @@ export async function closeChallenge(db, challengeId) {
   }
 
   if (challenge.status === "closed") return challenge;
+  if (challenge.criteria?.kind === CHRISTMAS_KIND && new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date()) <= challenge.endsOn) {
+    const error = new Error("Le challenge de Noël ne peut être clôturé avant le 1er janvier.");
+    error.statusCode = 400;
+    throw error;
+  }
 
   const targetRoutes = await loadChallengeRoutes(db, challengeId);
   const ranking = await calculateChallengeRanking(db, challenge, targetRoutes);
@@ -308,10 +318,10 @@ export async function closeChallenge(db, challengeId) {
   for (const entry of ranking) {
     await db.query(
       `insert into challenge_results
-         (challenge_id, participant_id, rank, score, completed_route_ids, final_scoring_at)
-       values ($1, $2::bigint, $3, $4, $5::text[], $6::date)
+         (challenge_id, participant_id, rank, score, completed_route_ids, final_scoring_at, objective_progress)
+       values ($1, $2::bigint, $3, $4, $5::text[], $6::date, $7::jsonb)
        on conflict (challenge_id, participant_id) do nothing`,
-      [challengeId, entry.participantId, entry.rank, entry.score, entry.completedRouteIds, entry.finalScoringAt],
+      [challengeId, entry.participantId, entry.rank, entry.score, entry.completedRouteIds, entry.finalScoringAt, JSON.stringify(challenge.criteria?.kind === CHRISTMAS_KIND ? { objectives: entry.objectives, tier: entry.tier, category: entry.category, reference: entry.reference, leadCount: entry.leadCount } : {})],
     );
   }
 

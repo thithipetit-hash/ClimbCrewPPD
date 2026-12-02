@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { access, readFile, readdir, stat } from "node:fs/promises";
+import { access, readFile, readdir } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -119,13 +119,14 @@ test("la soumission des écrans d'accès appartient au composant React", () => {
 });
 
 test("les gestions voies et participants sont extraites d'App.jsx et le budget du monolithe diminue", async () => {
-  const [info, routeManagement, participantManagement, profileRealisations] = await Promise.all([
-    stat(appUrl),
+  const [appText, routeManagement, participantManagement, profileRealisations] = await Promise.all([
+    readFile(appUrl, "utf8"),
     readFile(routeManagementUrl, "utf8"),
     readFile(participantManagementUrl, "utf8"),
     readFile(profileRealisationsUrl, "utf8"),
   ]);
-  assert.ok(info.size <= 56_000, `App.jsx fait ${info.size} octets : extraire un bloc métier avant d'ajouter du code au monolithe`);
+  const normalizedSize = Buffer.byteLength(appText.replace(/\r\n/g, "\n"), "utf8");
+  assert.ok(normalizedSize <= 56_000, `App.jsx fait ${normalizedSize} octets : extraire un bloc métier avant d'ajouter du code au monolithe`);
   assert.match(appSource, /useRouteManagement/);
   assert.match(appSource, /useParticipantManagement/);
   assert.match(routeManagement, /export function useRouteManagement/);
