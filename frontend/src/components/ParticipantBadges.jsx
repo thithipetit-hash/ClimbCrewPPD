@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { BADGE_FAMILY_LABELS, calculateParticipantBadges, calculateSafetyBadges } from "../lib/badges.js";
 import { apiFetch } from "../lib/api.js";
 import BadgeIllustration from "./BadgeIllustration.jsx";
+import { monthlyCprBadgeDescriptor } from "../lib/monthly-cpr.js";
 
 export const BADGE_IMAGE_PATH = Object.freeze({
   premiere_croix: `/media/badges/badge-00.webp?v=260815007`,
@@ -71,7 +72,7 @@ function BadgeTile({ badge, pending = false, onOpen }) {
       }}
     >
       <BadgeVisual badge={badge} />
-      {badge.count > 0 && <span className="badge" aria-label={`${badge.count} badges Challenge obtenus`} style={{ position: "absolute", top: 4, right: 4, zIndex: 1 }}>×{badge.count}</span>}
+      {badge.count > 0 && <span className="badge" aria-label={`${badge.count} badges ${badge.name} obtenus`} style={{ position: "absolute", top: 4, right: 4, zIndex: 1 }}>×{badge.count}</span>}
       <span className="participant-badge-copy">
         <strong>{badge.name}</strong>
         <span>{pending ? "À débloquer" : BADGE_FAMILY_LABELS[badge.family]}</span>
@@ -141,6 +142,7 @@ export function challengeBadgeDescriptors(items) {
 export default function ParticipantBadges({ realisations, allRealisations = [], routesById, sessions, participant }) {
   const [selectedBadge, setSelectedBadge] = useState(null);
   const [persistedChallengeBadges, setPersistedChallengeBadges] = useState([]);
+  const [monthlyCprBadges, setMonthlyCprBadges] = useState(null);
 
   useEffect(() => {
     const participantId = String(participant?.id || "");
@@ -160,14 +162,26 @@ export default function ParticipantBadges({ realisations, allRealisations = [], 
     return () => { mounted = false; };
   }, [participant?.id]);
 
+  useEffect(() => {
+    const participantId = String(participant?.id || "");
+    setMonthlyCprBadges(null);
+    if (!participantId) return undefined;
+    let mounted = true;
+    apiFetch("/monthly-cpr/badges/" + encodeURIComponent(participantId))
+      .then(items => { if (mounted) setMonthlyCprBadges(Array.isArray(items) ? items : []); })
+      .catch(error => { if (mounted) console.error("Impossible de charger le badge mensuel CPR.", error); });
+    return () => { mounted = false; };
+  }, [participant?.id]);
+
   const badges = useMemo(
     () => [
       ...participantRoleBadges(participant, routesById),
       ...persistedChallengeBadges,
+      ...(monthlyCprBadges ? [monthlyCprBadgeDescriptor(monthlyCprBadges)] : []),
       ...calculateSafetyBadges({ participantId: participant?.id, realisations, allRealisations }),
       ...calculateParticipantBadges({ realisations, routesById, sessions }),
     ],
-    [participant, persistedChallengeBadges, realisations, allRealisations, routesById, sessions],
+    [participant, persistedChallengeBadges, monthlyCprBadges, realisations, allRealisations, routesById, sessions],
   );
 
   const earnedBadges = badges.filter((badge) => badge.earned);
