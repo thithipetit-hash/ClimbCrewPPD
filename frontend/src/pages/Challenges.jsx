@@ -176,6 +176,9 @@ export default function Challenges({ isAdmin = false }) {
     }
   }
 
+  const christmas = detail?.criteria?.kind === "christmas-2026";
+  const [category, setCategory] = React.useState("");
+  const displayedRanking = (detail?.ranking || []).filter(entry => !christmas || !category || entry.category === category);
   const completedIds = new Set((detail?.myProgress?.completedRouteIds || []).map(String));
 
   return (
@@ -184,7 +187,7 @@ export default function Challenges({ isAdmin = false }) {
         <div className="card-header">
           <div>
             <h2 style={{ margin: 0 }}>Challenges</h2>
-            <div className="small">Toute réalisation pendant la période compte, y compris un essai. Une même voie ne compte qu’une fois.</div>
+            <div className="small">Les règles de comptabilisation dépendent du challenge sélectionné.</div>
           </div>
         </div>
         <div className="group" style={{ marginTop: 12 }}>
@@ -271,7 +274,7 @@ export default function Challenges({ isAdmin = false }) {
             <div className="card-header">
               <div>
                 <h2 style={{ margin: 0 }}>{detail.name}</h2>
-                <div className="small">{detail.targetRouteCount} voie{detail.targetRouteCount > 1 ? "s" : ""} sélectionnée{detail.targetRouteCount > 1 ? "s" : ""}</div>
+                <div className="small">{christmas ? "10 objectifs · 200 points" : `${detail.targetRouteCount} voies sélectionnées`}</div>
               </div>
               <span className="badge">{detail.status === "closed" ? "Clôturé" : "En cours"}</span>
             </div>
@@ -279,16 +282,17 @@ export default function Challenges({ isAdmin = false }) {
             <div className="group">
               <span className="pill">Début : {formatDate(detail.startsOn)}</span>
               {detail.endsOn && <span className="pill">Fin : {formatDate(detail.endsOn)}</span>}
-              <span className="pill">{detail.targetRouteCount} voie{detail.targetRouteCount > 1 ? "s" : ""}</span>
+              <span className="pill">{christmas ? "200 points" : `${detail.targetRouteCount} voies`}</span>
             </div>
             {detail.myProgress && (
               <div className="muted-box" style={{ marginTop: 12 }}>
-                <strong>Ma progression : {detail.myProgress.score} / {detail.targetRouteCount}</strong>
+                <strong>Ma progression : {detail.myProgress.score} / {christmas ? 200 : detail.targetRouteCount}</strong>
                 {detail.myProgress.rank && <span> · classement #{detail.myProgress.rank}</span>}
                 {detail.myProgress.challengeBadge && <span> · 🏅 Badge Challenge</span>}
               </div>
             )}
-            {isAdmin && detail.status !== "closed" && (
+            {christmas && detail.myProgress && <ChristmasProgress progress={detail.myProgress} />}
+            {isAdmin && detail.status !== "closed" && (!christmas || localTodayIso() > detail.endsOn) && (
               <div style={{ marginTop: 12 }}>
                 <Button type="button" disabled={closing} onClick={closeSelectedChallenge}>
                   {closing ? "Clôture…" : "Clôturer le challenge"}
@@ -299,18 +303,19 @@ export default function Challenges({ isAdmin = false }) {
 
           <section className="card">
             <div className="card-header"><h3 style={{ margin: 0 }}>Classement</h3></div>
-            {detail.ranking.length === 0 ? (
+            {christmas && <label>Catégorie <select value={category} onChange={event => setCategory(event.target.value)}><option value="">Toutes</option>{[...new Set(detail.ranking.map(entry => entry.category).filter(Boolean))].map(value => <option key={value}>{value}</option>)}</select></label>}
+            {displayedRanking.length === 0 ? (
               <div className="muted-box">Aucune réalisation depuis le début du challenge.</div>
             ) : (
               <div style={{ overflowX: "auto" }}>
                 <table className="table">
-                  <thead><tr><th>Rang</th><th>Grimpeur</th><th>Voies</th><th>Récompense</th></tr></thead>
+                  <thead><tr><th>Rang</th><th>Grimpeur</th><th>{christmas ? "Points" : "Voies"}</th><th>Récompense</th></tr></thead>
                   <tbody>
-                    {detail.ranking.map((entry) => (
+                    {displayedRanking.map((entry, index) => (
                       <tr key={entry.participantId}>
-                        <td><strong>#{entry.rank}</strong></td>
+                        <td><strong>#{christmas && category ? index + 1 : entry.rank}</strong></td>
                         <td>{entry.participantName}</td>
-                        <td>{entry.score} / {detail.targetRouteCount}</td>
+                        <td>{entry.score} / {christmas ? 200 : detail.targetRouteCount}</td>
                         <td>{detail.status === "closed" && entry.challengeBadge ? "🏅 Challenge" : "—"}</td>
                       </tr>
                     ))}
@@ -320,7 +325,7 @@ export default function Challenges({ isAdmin = false }) {
             )}
           </section>
 
-          <details className="card">
+          {!christmas && <details className="card">
             <summary><strong>Voies du challenge ({detail.targetRoutes.length})</strong></summary>
             <div className="stack" style={{ marginTop: 12 }}>
               {detail.targetRoutes.map((route) => (
@@ -329,9 +334,25 @@ export default function Challenges({ isAdmin = false }) {
                 </div>
               ))}
             </div>
-          </details>
+          </details>}
         </>
       )}
     </div>
   );
+}
+
+function ChristmasProgress({ progress }) {
+  const objectives = progress.objectives || [];
+  const positions = [[100,45],[82,73],[119,75],[65,104],[99,100],[135,108],[47,140],[81,145],[119,145],[153,140]];
+  return <section className="stack" style={{marginTop: 16}}>
+    <svg viewBox="0 0 200 180" role="img" aria-label="Sapin : décorations des objectifs validés" style={{width:"100%",maxWidth:240,alignSelf:"center"}}>
+      <rect x="90" y="150" width="20" height="25" fill="#795548"/>
+      <path d="M100 15 L140 70 L123 70 L164 112 L145 112 L190 155 H10 L55 112 H36 L77 70 H60 Z" fill="#23734b"/>
+      {objectives.map((objective,index) => <circle key={objective.id} cx={positions[index][0]} cy={positions[index][1]} r="7" fill={objective.completed ? ["#ffd700","#ff7777","#a6d9ff"][index%3] : "none"} stroke="#e1e9d9" strokeDasharray={objective.completed ? undefined : "2 2"}/>)}
+    </svg>
+    <strong>{progress.tier ? "Sapin de " + progress.tier : "Sapin à décorer"} · {objectives.filter(item => item.completed).length}/10 objectifs</strong>
+    <span>CPR de référence : {progress.reference || "non disponible"}</span>
+    <progress max={200} value={progress.score || 0} style={{width:"100%"}}/>
+    {objectives.map(item => <div className="muted-box" key={item.id}>{item.completed ? "✓" : "○"} {item.label} — {item.value}/{item.target} · {item.points} pts</div>)}
+  </section>;
 }
