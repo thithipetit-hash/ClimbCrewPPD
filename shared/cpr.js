@@ -27,7 +27,7 @@ export function calculateCpr({
   const gradeToIndex = (grade) => grades.indexOf(grade);
   const indexToGrade = (index) => grades[Math.max(0, Math.min(grades.length - 1, index))];
 
-  const bestRecent = filterCprRealisations(realisations, resetAt)
+  const rankedRealisations = filterCprRealisations(realisations, resetAt)
     .map((realisation) => {
       const route = routesById[realisation.voieId];
       const timestamp = new Date(realisation.dateRealisation).getTime();
@@ -38,6 +38,7 @@ export function calculateCpr({
       if (gradeIndex < 0) return null;
       const modeWeight = getRealisationModeWeight(realisation, route);
       return {
+        routeId: String(realisation.voieId),
         id: realisation.id,
         date: realisation.dateRealisation,
         grade,
@@ -45,8 +46,17 @@ export function calculateCpr({
       };
     })
     .filter(Boolean)
-    .sort((a, b) => b.weightedIndex - a.weightedIndex || b.date.localeCompare(a.date))
-    .slice(0, maxRealisations);
+    .sort((a, b) => b.weightedIndex - a.weightedIndex || b.date.localeCompare(a.date));
+
+  const seenRoutes = new Set();
+  const bestRecent = rankedRealisations
+    .filter(({ routeId }) => {
+      if (seenRoutes.has(routeId)) return false;
+      seenRoutes.add(routeId);
+      return true;
+    })
+    .slice(0, maxRealisations)
+    .map(({ routeId, ...item }) => item);
 
   if (!bestRecent.length) return { currentGrade: null, averageIndex: null, timeline: [] };
   const averageIndex = bestRecent.reduce((sum, item) => sum + item.weightedIndex, 0) / bestRecent.length;
