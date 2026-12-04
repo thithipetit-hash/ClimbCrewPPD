@@ -284,7 +284,7 @@ test("le reset du CPR exclut l'historique, même enregistré le jour du reset", 
   const history = calculateCprHistory(realisations, routesById, now, resetAt);
   assert.deepEqual(history.map((point) => point.date), ["2026-10-29"]);
   assert.deepEqual(history[0].includedIds, ["apres"]);
-  assert.equal(calculateSimpleCpr(realisations, routesById, now).timeline.length, 3);
+  assert.deepEqual(calculateSimpleCpr(realisations, routesById, now).timeline.map((point) => point.id), ["avant", "apres"]);
 });
 
 test("après reset, le CPR est non calculé tant qu'aucune nouvelle réalisation n'existe", () => {
