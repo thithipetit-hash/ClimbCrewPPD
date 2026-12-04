@@ -1,6 +1,7 @@
 import React from "react";
 
 const ART = {
+  monthly_cpr_progress: { primary: "#22875c", secondary: "#174b69", motif: "progress" },
   premiere_croix: { primary: "#67b83f", secondary: "#2f6f2f", motif: "check" },
   premiere_tete: { primary: "#ef7f2d", secondary: "#9f3d16", motif: "lead" },
   premiere_moulinette: { primary: "#8b5cf6", secondary: "#4c1d95", motif: "toprope" },
@@ -64,6 +65,8 @@ function Holds() {
 function Motif({ art }) {
   const common = { fill: "none", stroke: "#f8fafc", strokeWidth: 5, strokeLinecap: "round", strokeLinejoin: "round" };
   switch (art.motif) {
+    case "progress":
+      return <><path d="M25 67 L39 53 L52 59 L73 29 M60 29 H73 V42" {...common} /><text x="50" y="81" textAnchor="middle" fontSize="13" fontWeight="bold" fill="#fff">CPR</text></>;
     case "check":
       return <><Holds /><path d="M28 54 43 68 72 35" {...common} strokeWidth="7" /></>;
     case "lead":
