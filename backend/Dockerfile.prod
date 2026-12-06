@@ -6,7 +6,8 @@
 # règles métier communes placées dans /shared.
 
 # Node 24 correspond à la version utilisée pour construire et exécuter l'API.
-FROM node:24-alpine
+# Cette branche Alpine fournit le client PostgreSQL 16 utilisé pour les sauvegardes.
+FROM node:24-alpine3.23
 
 # Active les réglages de sécurité du code Node : cookies sécurisés, coût bcrypt
 # renforcé et absence des facilités réservées au développement.
