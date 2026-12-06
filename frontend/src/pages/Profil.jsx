@@ -1,6 +1,7 @@
 import React from "react";
 import Button from "../components/Button.jsx";
 import ClimberProfilePanel from "../components/ClimberProfilePanel.jsx";
+import { TeamChallengeProfile } from "../components/TeamChallenge2027.jsx";
 import ParticipantBadges from "../components/ParticipantBadges.jsx";
 import ProfileGecko from "../components/ProfileGecko.jsx";
 import PhysicalProfileCard from "../components/PhysicalProfileCard.jsx";
@@ -359,6 +360,9 @@ export default function Profil({
               </div>
             </div>
             <div className="group" style={{ marginTop: 10 }}>
+              {USE_API && profileIsVisible && (
+                <TeamChallengeProfile key={selectedParticipant.id} participantId={selectedParticipant.id} />
+              )}
               <span className="pill">Couleur de passeport : {formatPassportLabel(selectedParticipant.passport)}</span>
               <span className="pill">Découverte : {selectedParticipant.passportDecouverte ? "Oui" : "Non"}</span>
               <span className="pill">Passeport FFME : {selectedParticipant.passeportFfme ? "Oui" : "Non"}</span>
