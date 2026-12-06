@@ -1,4 +1,5 @@
 import React from "react";
+import TeamChallenge2027 from "../components/TeamChallenge2027.jsx";
 import WallOfFameSection from "../sections/WallOfFameSection.jsx";
 import { USE_API, apiFetch } from "../lib/api.js";
 
@@ -49,22 +50,25 @@ export default function WallOfFame({
   }, [monthlyCprMonth]);
 
   return (
-    <WallOfFameSection
-      wallOfFameCategories={wallOfFameCategories}
-      kudoStats={kudoStats}
-      monthlyCpr={monthlyCpr}
-      monthlyCprMonth={monthlyCprMonth}
-      setMonthlyCprMonth={setMonthlyCprMonth}
-      monthlyCprError={monthlyCprError}
-      monthlyCprLoading={USE_API && !monthlyCpr && !monthlyCprError}
-      kudoStatsError={kudoStatsError}
-      getPassportStyle={getPassportStyle}
-      getPassportDotStyle={getPassportDotStyle}
-      normalizePassport={normalizePassport}
-      wallOfFameSexFilter={wallOfFameSexFilter}
-      setWallOfFameSexFilter={setWallOfFameSexFilter}
-      wallOfFameAgeFilter={wallOfFameAgeFilter}
-      setWallOfFameAgeFilter={setWallOfFameAgeFilter}
-    />
+    <>
+      {USE_API && <TeamChallenge2027 />}
+      <WallOfFameSection
+        wallOfFameCategories={wallOfFameCategories}
+        kudoStats={kudoStats}
+        monthlyCpr={monthlyCpr}
+        monthlyCprMonth={monthlyCprMonth}
+        setMonthlyCprMonth={setMonthlyCprMonth}
+        monthlyCprError={monthlyCprError}
+        monthlyCprLoading={USE_API && !monthlyCpr && !monthlyCprError}
+        kudoStatsError={kudoStatsError}
+        getPassportStyle={getPassportStyle}
+        getPassportDotStyle={getPassportDotStyle}
+        normalizePassport={normalizePassport}
+        wallOfFameSexFilter={wallOfFameSexFilter}
+        setWallOfFameSexFilter={setWallOfFameSexFilter}
+        wallOfFameAgeFilter={wallOfFameAgeFilter}
+        setWallOfFameAgeFilter={setWallOfFameAgeFilter}
+      />
+    </>
   );
 }
