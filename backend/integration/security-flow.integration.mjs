@@ -140,6 +140,27 @@ async function run() {
   );
   const member = await login(memberEmail, memberPassword);
 
+  const ownTeam = await jsonRequest(`/team-challenge-2027/members/${participantId}`, {
+    cookies: member.cookies,
+  });
+  assert.equal(ownTeam.response.status, 200);
+  assert.match(ownTeam.payload.name, /^(Monte tes pieds|Pousse sur tes jambes)$/);
+
+  const otherViewerTeam = await jsonRequest(`/team-challenge-2027/members/${participantId}`, {
+    cookies: admin.cookies,
+  });
+  assert.equal(otherViewerTeam.response.status, 200);
+  assert.equal(otherViewerTeam.payload.name, null);
+
+  const ownRanking = await jsonRequest("/team-challenge-2027", { cookies: member.cookies });
+  assert.equal(ownRanking.response.status, 200);
+  assert.equal(ownRanking.payload.teams.length, 2);
+  assert.ok(ownRanking.payload.teams.some(team => team.members.some(entry => entry.id === participantId)));
+
+  const publicRanking = await jsonRequest("/team-challenge-2027", { cookies: admin.cookies });
+  assert.equal(publicRanking.response.status, 200);
+  assert.ok(publicRanking.payload.teams.every(team => team.members.every(entry => entry.id !== participantId)));
+
   // Régression profil : une modification partielle ne doit jamais réinitialiser
   // un sexe ou une confidentialité déjà enregistrés.
   const patchProfile = await jsonRequest("/participants/me/profile", {
