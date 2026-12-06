@@ -29,16 +29,26 @@ jobs:
       - name: Generate Android project
         run: |
           npm install --no-audit --no-fund
+          npm audit --audit-level=high
           npx cap add android
           npx cap sync android
       - name: Build installable test APK
         run: |
           cd android
-          ./gradlew assembleDebug lintDebug testDebugUnitTest
+          ./gradlew assembleDebug lintDebug testDebugUnitTest bundleRelease
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
           cp app/build/outputs/apk/debug/app-debug.apk ../CristalClimbClub-production-test.apk
       - uses: actions/upload-artifact@v4
         with:
           name: CristalClimbClub-production-test
           path: mobile/CristalClimbClub-production-test.apk
+          if-no-files-found: error
+      - name: Prepare Play Store bundle (unsigned)
+        run: |
+          test -s android/app/build/outputs/bundle/release/app-release.aab
+          cp android/app/build/outputs/bundle/release/app-release.aab CristalClimbClub-play-unsigned.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CristalClimbClub-play-unsigned
+          path: mobile/CristalClimbClub-play-unsigned.aab
           if-no-files-found: error
