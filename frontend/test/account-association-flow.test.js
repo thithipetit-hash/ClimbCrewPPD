@@ -7,9 +7,9 @@ const source = await readFile(
   "utf8",
 );
 
-test("la gestion des comptes impose confirmation puis association manuelle", () => {
+test("la gestion des comptes impose association manuelle puis approbation", () => {
   assert.doesNotMatch(source, /\/admin\/auth\/associations\/auto/);
-  assert.match(source, /user\.status === "pending" && !user\.email_verified_at/);
-  assert.match(source, /Confirmez d’abord l’adresse e-mail/);
-  assert.match(source, /confirmation de l’adresse e-mail, association manuelle à une fiche grimpeur, puis approbation/);
+  assert.doesNotMatch(source, /user\.status === "pending" && !user\.email_verified_at/);
+  assert.doesNotMatch(source, /Confirmez d’abord l’adresse e-mail/);
+  assert.match(source, /association manuelle à une fiche grimpeur, puis approbation/);
 });
