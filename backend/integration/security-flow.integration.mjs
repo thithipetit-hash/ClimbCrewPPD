@@ -503,42 +503,17 @@ async function run() {
   assert.equal(associationTarget.response.status, 201, JSON.stringify(associationTarget.payload));
   const associationTargetId = String(associationTarget.payload.id);
 
-  const prematureAssociation = await jsonRequest(`/admin/auth/users/${pendingUser.rows[0].id}/participant`, {
-    method: "PUT",
-    cookies: admin.cookies,
-    csrf: admin.csrf,
+  const beforeAssociation = await jsonRequest(`/admin/auth/users/${pendingUser.rows[0].id}/approve`, {
+    method: "POST", cookies: admin.cookies, csrf: admin.csrf,
+  });
+  assert.equal(beforeAssociation.response.status, 409);
+  const tokens = await pool.query("select id from email_verification_tokens where user_id = $1", [pendingUser.rows[0].id]);
+  assert.equal(tokens.rowCount, 0);
+  const manualAssociation = await jsonRequest(`/admin/auth/users/${pendingUser.rows[0].id}/participant`, {
+    method: "PUT", cookies: admin.cookies, csrf: admin.csrf,
     body: { participantId: associationTargetId },
   });
-  assert.equal(
-    prematureAssociation.response.status,
-    409,
-    "un compte non confirmé a pu être associé à une fiche grimpeur",
-  );
-  const stillUnassociated = await pool.query(
-    `select participant_id from users where id = $1`,
-    [pendingUser.rows[0].id],
-  );
-  assert.equal(stillUnassociated.rows[0].participant_id, null);
-
-  const verificationToken = `integration-verification-${Date.now()}`;
-  await pool.query(
-    `insert into email_verification_tokens (user_id, token_hash, expires_at)
-     values ($1, $2, now() + interval '1 hour')`,
-    [pendingUser.rows[0].id, hashToken(verificationToken)],
-  );
-  const verifyEmail = await jsonRequest(
-    `/auth/verify-email?token=${encodeURIComponent(verificationToken)}`,
-    { method: "POST" },
-  );
-  assert.equal(verifyEmail.response.status, 200, JSON.stringify(verifyEmail.payload));
-
-  const verifiedAssociation = await jsonRequest(`/admin/auth/users/${pendingUser.rows[0].id}/participant`, {
-    method: "PUT",
-    cookies: admin.cookies,
-    csrf: admin.csrf,
-    body: { participantId: associationTargetId },
-  });
-  assert.equal(verifiedAssociation.response.status, 200, JSON.stringify(verifiedAssociation.payload));
+  assert.equal(manualAssociation.response.status, 200, JSON.stringify(manualAssociation.payload));
 
   const persistedAssociation = await pool.query(
     `
@@ -550,7 +525,7 @@ async function run() {
     [pendingUser.rows[0].id],
   );
   assert.equal(String(persistedAssociation.rows[0].participant_id), associationTargetId);
-  assert.ok(persistedAssociation.rows[0].email_verified_at);
+  assert.equal(persistedAssociation.rows[0].email_verified_at, null);
   assert.equal(persistedAssociation.rows[0].email, unverifiedEmail);
   assert.equal(persistedAssociation.rows[0].login_email, unverifiedEmail);
 

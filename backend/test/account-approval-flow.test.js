@@ -26,7 +26,7 @@ const configSource = await readFile(
 test("la demande de compte annonce une association administrateur explicite", () => {
   assert.doesNotMatch(configSource, /REQUIRE_ADMIN_ACCOUNT_APPROVAL/);
   assert.match(configSource, /ACCOUNT_REQUEST_NOTIFICATION_RECIPIENTS/);
-  assert.match(emailAssociationSource, /un administrateur devra associer le compte/);
+  assert.match(emailAssociationSource, /un administrateur devra associer le compte/i);
   assert.match(emailAssociationSource, /publicRequestResponse/);
   assert.match(routesSource, /requestAccessByEmailOnly/);
 });
@@ -78,7 +78,9 @@ test("toutes les demandes pending restent visibles dans Gestion des comptes avec
 });
 
 test("l'approbation manuelle reste disponible pour une régularisation exceptionnelle", () => {
-  assert.match(approvalSource, /if \(!target\.email_verified_at\)/);
+  assert.doesNotMatch(approvalSource, /if \(!target\.email_verified_at\)/);
+  assert.doesNotMatch(emailAssociationSource, /sendAccountRequestConfirmation|insert into email_verification_tokens/);
+  assert.match(emailAssociationSource, /'pending'/);
   assert.match(approvalSource, /if \(!target\.participant_id\)/);
   assert.match(approvalSource, /if \(target\.status !== "pending"\)/);
   assert.match(approvalSource, /set status = 'active'/);

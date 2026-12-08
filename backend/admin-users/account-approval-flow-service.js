@@ -198,12 +198,6 @@ export async function approveVerifiedAccount(req, res) {
       await client.query("rollback");
       return res.status(404).json({ error: "Compte introuvable" });
     }
-    if (!target.email_verified_at) {
-      await client.query("rollback");
-      return res.status(409).json({
-        error: "L’adresse e-mail doit être confirmée avant l’approbation du compte.",
-      });
-    }
     if (!target.participant_id) {
       await client.query("rollback");
       return res.status(409).json({
