@@ -34,7 +34,7 @@ test("aucun ancien rattrapage automatique n'est conservé", () => {
   assert.doesNotMatch(associationSource, /update participants set login_email = \$2 where id = \$1/);
 });
 
-test("un compte pending doit confirmer son e-mail avant association manuelle", () => {
-  assert.match(participantAdminRightSource, /user\.status === "pending" && !user\.email_verified_at/);
-  assert.match(participantAdminRightSource, /doit être confirmée avant d’associer ce compte/);
+test("un compte pending peut être associé sans confirmation par e-mail", () => {
+  assert.doesNotMatch(participantAdminRightSource, /user\.status === "pending" && !user\.email_verified_at/);
+  assert.doesNotMatch(participantAdminRightSource, /doit être confirmée avant d’associer ce compte/);
 });
