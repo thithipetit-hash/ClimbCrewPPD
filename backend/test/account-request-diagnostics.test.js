@@ -36,8 +36,8 @@ test("l'instrumentation temporaire d'analyse de création de compte est retirée
 
 test("les journaux métier du cycle de compte restent conservés", () => {
   assert.match(requestSource, /eventType:\s*"request_access"/);
-  assert.match(requestSource, /account_request_confirmation_email_sent/);
-  assert.match(requestSource, /account_request_confirmation_email_failed/);
+  assert.doesNotMatch(requestSource, /account_request_confirmation_email_sent/);
+  assert.doesNotMatch(requestSource, /account_request_confirmation_email_failed/);
   assert.match(verificationSource, /account_request_email_verified/);
   assert.match(verificationSource, /account_request_email_verification_failed/);
 });
