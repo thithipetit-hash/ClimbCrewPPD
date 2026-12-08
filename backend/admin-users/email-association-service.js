@@ -1,38 +1,13 @@
-import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { BCRYPT_ROUNDS } from "./config.js";
 import { getPool } from "./database.js";
 import { writeAccessLog } from "./access-log-service.js";
-import { cleanEmail, hashToken, isStrongPassword } from "./security.js";
-import { sendAccountRequestConfirmation } from "./email-service.js";
+import { cleanEmail, isStrongPassword } from "./security.js";
 
-const EMAIL_VERIFICATION_DURATION_MS = 1000 * 60 * 60 * 24 * 7;
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PUBLIC_REQUEST_MESSAGE =
-  "Si cette adresse peut être utilisée pour un compte ClimbCrew, un e-mail de confirmation sera envoyé. Après confirmation, un administrateur devra associer le compte à une fiche grimpeur puis l’approuver.";
-
-function getPublicUrl() {
-  return String(
-    process.env.PUBLIC_URL || process.env.FRONTEND_ORIGIN || process.env.CORS_ORIGIN || "",
-  ).split(",")[0].trim().replace(/\/$/, "");
-}
-
-function buildEmailVerificationUrl(rawToken) {
-  const publicUrl = getPublicUrl();
-  return publicUrl
-    ? `${publicUrl}/api/auth/verify-email?token=${encodeURIComponent(rawToken)}`
-    : "";
-}
-
-function emailLogDetails(result, email) {
-  return {
-    email,
-    delivered: Boolean(result?.sent),
-    skipped: Boolean(result?.skipped),
-    reason: result?.reason || null,
-    messageId: result?.messageId || null,
-  };
-}
+  "Si cette adresse peut être utilisée, la demande est enregistrée. Un administrateur devra associer le compte à une fiche grimpeur puis l’approuver.";
 
 function validatePublicRequestIdentity({ prenom, nom, email }) {
   if (!prenom || !nom || !email) {
@@ -96,17 +71,7 @@ export async function findParticipantByEmailOnly(client, { email, userId = null 
   return { participantId: null, matchingKey: null, issue: "email_not_found" };
 }
 
-/**
- * Création de compte avec association automatique exclusivement par e-mail.
- *
- * Une demande non vérifiée ne crée jamais de nouvelle fiche participant. Si une
- * fiche portant déjà exactement l'adresse existe, le compte pending peut y être
- * associé ; sinon la création de la fiche minimale est différée jusqu'au clic
- * sur le lien de confirmation e-mail.
- *
- * La réponse publique reste volontairement identique qu'un compte ou une fiche
- * existe déjà ou non afin d'empêcher l'énumération des membres du club.
- */
+/** Crée un compte en attente, sans association automatique ni confirmation par e-mail. */
 export async function requestAccessByEmailOnly(req, res) {
   req.requestDiagnosticStage = "request_access.controller_entered";
   const prenom = String(req.body?.prenom || "").trim();
@@ -167,18 +132,9 @@ export async function requestAccessByEmailOnly(req, res) {
       return publicRequestResponse(res);
     }
 
-    // L'association à une fiche grimpeur est volontairement différée jusqu'à
-    // la confirmation de l'adresse e-mail (voir verifyEmailPendingAdminApproval) :
-    // associer dès l'inscription permettait à un compte jamais vérifié de
-    // verrouiller indéfiniment une fiche, sans qu'un administrateur ne puisse
-    // même le voir pour le corriger.
+    // L’association reste une action explicite de l’administrateur.
     setStage("password_hash");
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    const verificationToken = crypto.randomBytes(24).toString("hex");
-    const verificationTokenHash = hashToken(verificationToken);
-    const verificationExpiresAt = new Date(
-      Date.now() + EMAIL_VERIFICATION_DURATION_MS,
-    ).toISOString();
 
     setStage("user_insert");
     const userResult = await client.query(
@@ -194,15 +150,6 @@ export async function requestAccessByEmailOnly(req, res) {
     const user = userResult.rows[0];
     userId = user.id;
 
-    setStage("verification_token_insert");
-    await client.query(
-      `
-        insert into email_verification_tokens (user_id, token_hash, expires_at)
-        values ($1, $2, $3)
-      `,
-      [user.id, verificationTokenHash, verificationExpiresAt],
-    );
-
     setStage("transaction_commit");
     await client.query("commit");
     transactionStarted = false;
@@ -216,40 +163,10 @@ export async function requestAccessByEmailOnly(req, res) {
       details: {
         email,
         participantId: null,
-        associationDeferredUntilEmailVerified: true,
+        associationDeferredUntilAdminReview: true,
         requiresAdminApproval: true,
       },
     });
-
-    setStage("confirmation_email_send");
-    try {
-      const emailResult = await sendAccountRequestConfirmation({
-        email,
-        prenom,
-        nom,
-        verificationUrl: buildEmailVerificationUrl(verificationToken),
-      });
-      await writeAccessLog({
-        userId: user.id,
-        eventType: emailResult.sent
-          ? "account_request_confirmation_email_sent"
-          : "account_request_confirmation_email_skipped",
-        success: Boolean(emailResult.sent || emailResult.skipped),
-        req,
-        details: {
-          ...emailLogDetails(emailResult, email),
-          verificationExpiresAt,
-        },
-      });
-    } catch (error) {
-      await writeAccessLog({
-        userId: user.id,
-        eventType: "account_request_confirmation_email_failed",
-        success: false,
-        req,
-        details: { email, error: String(error.message || error) },
-      });
-    }
 
     return publicRequestResponse(res);
   } catch (error) {
