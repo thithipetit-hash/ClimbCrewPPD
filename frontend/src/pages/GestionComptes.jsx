@@ -23,7 +23,6 @@ export default function GestionComptes({
   const [associationBusy, setAssociationBusy] = useState(false);
   const [approvingUserId, setApprovingUserId] = useState(null);
   const [adminRoleSavingId, setAdminRoleSavingId] = useState(null);
-  const [resendingConfirmationId, setResendingConfirmationId] = useState(null);
   const [accountSort, setAccountSort] = useState("name");
 
   async function handleApprove(userId) {
@@ -32,24 +31,6 @@ export default function GestionComptes({
       await approveAccessRequest(userId);
     } finally {
       setApprovingUserId(null);
-    }
-  }
-
-  async function resendConfirmationEmail(user) {
-    setResendingConfirmationId(user.id);
-    setAssociationError("");
-    setAssociationMessage("");
-    try {
-      const result = await apiFetch(`/admin/auth/users/${user.id}/resend-confirmation`, {
-        method: "POST",
-      });
-      setAssociationMessage(result.message || `E-mail de confirmation renvoyé à ${user.email}.`);
-      await loadAdminAccessData();
-    } catch (error) {
-      setAssociationError(String(error.message || error));
-      await loadAdminAccessData().catch(() => undefined);
-    } finally {
-      setResendingConfirmationId(null);
     }
   }
 
@@ -149,10 +130,6 @@ export default function GestionComptes({
 
   async function saveManualAssociation(user) {
     const participantId = draftParticipantId(user);
-    if (user.status === "pending" && !user.email_verified_at) {
-      setAssociationError("L’adresse e-mail doit être confirmée avant d’associer ce compte.");
-      return;
-    }
     if (!participantId) {
       setAssociationError("Choisissez une fiche grimpeur avant de lancer l’association manuelle.");
       return;
@@ -201,16 +178,7 @@ export default function GestionComptes({
           onChange={(event) => setAdminRole(user, event.target.checked)}
         /> Administrateur
       </label>
-      {user.status === "pending" && !user.email_verified_at && (
-        <Button
-          variant="secondary"
-          onClick={() => resendConfirmationEmail(user)}
-          disabled={resendingConfirmationId === user.id}
-        >
-          {resendingConfirmationId === user.id ? "Envoi…" : "Renvoyer confirmation"}
-        </Button>
-      )}
-      {user.status === "pending" && user.email_verified_at && <Button onClick={() => handleApprove(user.id)} disabled={approvingUserId === user.id}>{approvingUserId === user.id ? "Approbation…" : "Approuver"}</Button>}
+      {user.status === "pending" && user.participantId && <Button onClick={() => handleApprove(user.id)} disabled={approvingUserId === user.id}>{approvingUserId === user.id ? "Approbation…" : "Approuver"}</Button>}
       {user.status !== "revoked" ? <Button variant="danger" onClick={() => revokeUserAccess(user.id)}>Répudier</Button> : <Button onClick={() => reactivateUserAccess(user.id)}>Réactiver</Button>}
       <Button variant="secondary" onClick={() => generatePasswordResetToken(user.id)}>Code reset</Button>
       {Number(authUser?.id) !== Number(user.id) && <Button variant="danger" onClick={() => deleteUserAccount(user)}>Supprimer le compte</Button>}
@@ -221,49 +189,26 @@ export default function GestionComptes({
     const associatedParticipant = user.participantId ? participantById[String(user.participantId)] : null;
     const selectedParticipantId = draftParticipantId(user);
     const options = participantOptionsForUser(user);
-    const associationAllowed = user.status !== "pending" || Boolean(user.email_verified_at);
     return (
       <div style={{ marginTop: 10 }}>
         <div className="small" style={{ marginBottom: 6 }}>Fiche grimpeur : {associatedParticipant ? <strong>{fullName(associatedParticipant)}</strong> : <strong>aucune association</strong>}</div>
         <div className="group" style={{ alignItems: "center" }}>
-          <select value={selectedParticipantId} onChange={(event) => setAssociationDrafts((current) => ({ ...current, [user.id]: event.target.value }))} disabled={associationBusy || !associationAllowed} aria-label={`Fiche grimpeur associée au compte de ${user.prenom} ${user.nom}`}>
+          <select value={selectedParticipantId} onChange={(event) => setAssociationDrafts((current) => ({ ...current, [user.id]: event.target.value }))} disabled={associationBusy} aria-label={`Fiche grimpeur associée au compte de ${user.prenom} ${user.nom}`}>
             <option value="">Choisir un grimpeur</option>
             {options.map((participant) => <option key={participant.id} value={participant.id}>{fullName(participant)}{participant.email ? ` · ${participant.email}` : ""}</option>)}
           </select>
-          <Button variant="secondary" disabled={associationBusy || !associationAllowed || !selectedParticipantId || String(selectedParticipantId) === String(user.participantId || "")} onClick={() => saveManualAssociation(user)}>Associer</Button>
+          <Button variant="secondary" disabled={associationBusy || !selectedParticipantId || String(selectedParticipantId) === String(user.participantId || "")} onClick={() => saveManualAssociation(user)}>Associer</Button>
           {user.participantId && <Button variant="secondary" disabled={associationBusy} onClick={() => removeManualAssociation(user)}>Dissocier</Button>}
         </div>
-        {!associationAllowed && (
-          <div className="small" style={{ marginTop: 6 }}>
-            Confirmez d’abord l’adresse e-mail du compte avant de l’associer à une fiche grimpeur.
-          </div>
-        )}
       </div>
     );
   };
 
-  function confirmationEmailLabel(user) {
-    if (user.email_verified_at) return { label: "Adresse e-mail confirmée", className: "success" };
-    const status = user.confirmationEmail?.status;
-    if (status === "sent") return { label: "E-mail de confirmation envoyé", className: "success" };
-    if (status === "skipped") {
-      const reason = user.confirmationEmail?.reason === "email_disabled" ? "messagerie serveur désactivée" : "envoi ignoré";
-      return { label: `E-mail non envoyé — ${reason}`, className: "error" };
-    }
-    if (status === "failed") return { label: "Échec d’envoi de l’e-mail de confirmation", className: "error" };
-    return { label: "Aucun e-mail de confirmation enregistré", className: "small" };
-  }
-
   const renderAccountBody = (user) => {
-    const confirmation = confirmationEmailLabel(user);
     return (
       <div style={{ marginTop: 10 }}>
         <div className="card-header"><div className="small">{user.email} · rôle {user.role} · statut {user.status}</div>{renderAccountActions(user)}</div>
         <div className="small">Créé le {user.created_at ? formatDateFr(user.created_at.slice(0, 10)) : "-"}{user.last_login_at ? ` · dernière connexion le ${formatDateFr(user.last_login_at.slice(0, 10))}` : " · aucune connexion"}</div>
-        <div className={confirmation.className} style={{ marginTop: 6 }}>
-          {confirmation.label}
-          {user.confirmationEmail?.at ? ` · ${new Date(user.confirmationEmail.at).toLocaleString("fr-FR")}` : ""}
-        </div>
         {renderAssociation(user)}
       </div>
     );
@@ -285,7 +230,7 @@ export default function GestionComptes({
           <Button variant="secondary" onClick={exportApprovedLinkedEmailsOutlook} disabled={approvedLinkedEmails.length === 0}>Exporter les e-mails (Outlook)</Button>
         </div>
       </div>
-      <div className="small" style={{ marginBottom: 10 }}>Parcours d’un nouveau compte : confirmation de l’adresse e-mail, association manuelle à une fiche grimpeur, puis approbation. Une fiche déjà associée à un autre compte n’est pas proposée. L'export e-mail ne reprend que les comptes approuvés reliés à une fiche grimpeur.</div>
+      <div className="small" style={{ marginBottom: 10 }}>Parcours d’un nouveau compte : association manuelle à une fiche grimpeur, puis approbation administrative (sans confirmation par e-mail). Une fiche déjà associée à un autre compte n’est pas proposée. L'export e-mail ne reprend que les comptes approuvés reliés à une fiche grimpeur.</div>
       {associationMessage && <div className="success" style={{ marginBottom: 12 }}>{associationMessage}</div>}
       {associationError && <div className="error" style={{ marginBottom: 12 }}>{associationError}</div>}
       {generatedResetToken && <div className="success" style={{ marginBottom: 12 }}>{generatedResetToken}</div>}
