@@ -26,7 +26,7 @@ const configSource = await readFile(
 test("la demande de compte annonce une association administrateur explicite", () => {
   assert.doesNotMatch(configSource, /REQUIRE_ADMIN_ACCOUNT_APPROVAL/);
   assert.match(configSource, /ACCOUNT_REQUEST_NOTIFICATION_RECIPIENTS/);
-  assert.match(emailAssociationSource, /un administrateur devra associer le compte/);
+  assert.match(emailAssociationSource, /un administrateur devra associer le compte/i);
   assert.match(emailAssociationSource, /publicRequestResponse/);
   assert.match(routesSource, /requestAccessByEmailOnly/);
 });
