@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { assertRealisationIntegrity, RealisationIntegrityError } from "./realisation-integrity.js";
 
-function makePool({ enrolled = true, date = "2026-11-19", belayerEnrolled = true } = {}) {
+function makePool({ enrolled = true, date = "2026-11-19", belayerEnrolled = true, moulinetteOnly = false } = {}) {
   return {
     async query(sql) {
-      if (sql.includes("from routes")) return { rowCount: 1, rows: [{ id: "route-1" }] };
+      if (sql.includes("from routes")) return { rowCount: 1, rows: [{ id: "route-1", moulinette_only: moulinetteOnly }] };
       if (sql.includes("from sessions")) {
         if (!enrolled) return { rowCount: 0, rows: [] };
         return { rowCount: 1, rows: [{ date }] };
@@ -43,4 +43,20 @@ test("a belayer is required when a fall is recorded", async () => {
   await assert.rejects(assertRealisationIntegrity({
     pool: makePool(), realisation: { ...realisation, chute: true }, participantId: "123",
   }), /binôme assureur/);
+});
+
+test("an enchainement cannot contain a fall", async () => {
+  for (const styleRealisation of ["a_vue", "flash", "travaillee"]) {
+    await assert.rejects(assertRealisationIntegrity({
+      pool: makePool(), realisation: { ...realisation, chute: true, styleRealisation }, participantId: "123",
+    }), /ne peut pas comporter de chute/);
+  }
+});
+test("lead is rejected on top-rope-only routes", async () => {
+  await assert.rejects(assertRealisationIntegrity({
+    pool: makePool({ moulinetteOnly: true }), realisation: { ...realisation, modeRealisation: "en_tete" }, participantId: "123",
+  }), /réservée à la moulinette/);
+  await assert.doesNotReject(assertRealisationIntegrity({
+    pool: makePool({ moulinetteOnly: true }), realisation: { ...realisation, modeRealisation: "moulinette" }, participantId: "123",
+  }));
 });
