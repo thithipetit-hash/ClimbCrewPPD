@@ -1,10 +1,16 @@
 name: Non-régression fonctionnelle à la demande
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'tests/on-demand/**'
+    paths:
+      - '.github/test-requests/request.txt'
 permissions:
   contents: read
 jobs:
   regression:
+    if: github.repository == 'thithipetit-hash/ClimbCrewPPD'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -43,6 +49,7 @@ jobs:
           retention-days: 14
 
   authenticated:
+    if: github.repository == 'thithipetit-hash/ClimbCrewPPD'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
