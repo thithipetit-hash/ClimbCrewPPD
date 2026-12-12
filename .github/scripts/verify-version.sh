@@ -64,7 +64,7 @@ non_runtime_change() {
 
   while IFS= read -r path; do
     case "$path" in
-      .github/*|frontend/test/*|backend/test/*|backend/integration/*) ;;
+      .github/*|frontend/test/*|frontend/tests/e2e/*|backend/test/*|backend/integration/*) ;;
       *) return 1 ;;
     esac
   done <<< "$changed_files"
