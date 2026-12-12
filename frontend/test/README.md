@@ -4,6 +4,10 @@
 
 Dans le dépôt ClimbCrewPPD, ouvrir Actions > Non-régression fonctionnelle à la demande > Run workflow, sélectionner main après fusion. Ne pas utiliser le dépôt de production. Les deux jobs utilisent des runners GitHub ubuntu-latest et le second crée une base PostgreSQL jetable. Aucun secret ni export du club n'est nécessaire. Les rapports HTML sont disponibles dans les artefacts pendant 14 jours.
 
+### Déclenchement par commit dédié (assistant ou mainteneur)
+
+Créer une branche neuve `tests/on-demand/<identifiant-unique>` depuis `main` de ClimbCrewPPD (ou depuis la révision de test explicitement voulue, si elle contient le workflow). Ajouter ou modifier uniquement `.github/test-requests/request.txt` avec un identifiant de campagne unique, puis pousser sur cette branche. Le workflow utilise le SHA exact de ce push, sans fusion ni déploiement. Ne jamais fusionner les branches de demande dans main. Les pushes ordinaires, y compris vers main, ne déclenchent pas cette campagne. Le déclenchement manuel reste disponible. Vérifier le run correspondant au SHA, événement push, puis lire les deux jobs et leurs rapports. Aucune donnée réelle ni permission de déploiement n'est utilisée.
+
 ## Contrôles et diagnostic
 
 - Tests Node : npm ci puis npm test dans backend et frontend.
