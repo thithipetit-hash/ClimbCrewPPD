@@ -130,19 +130,23 @@ export async function updateParticipantWithAdminRight(req, res) {
             email = $4,
             login_email = case when $4 = '' then login_email else $4 end,
             passport = $5,
-            sexe = $6,
-            cotisation = $7,
-            ffme = $8,
-            can_encadrer = $9,
-            can_referer = $10,
-            can_admin = $11,
-            avatar_id = $12,
-            crest_id = $13,
-            profile_public = $14
+            passport_decouverte = $6,
+            passeport_ffme = $7,
+            sexe = $8,
+            cotisation = $9,
+            cotisation_precedente = coalesce($18::boolean, cotisation_precedente),
+            ffme = $10,
+            can_encadrer = $11,
+            can_referer = $12,
+            can_admin = $13,
+            avatar_id = $14,
+            crest_id = $15,
+            profile_public = $16,
+            annee_naissance = $17
         where id = $1
-        returning id, nom, prenom, email, login_email, passport, sexe, cotisation, ffme,
+        returning id, nom, prenom, email, login_email, passport, passport_decouverte, passeport_ffme, sexe, cotisation, cotisation_precedente, ffme,
                   initiateur_sae, initiateur_sne, can_encadrer, can_referer, can_admin,
-                  avatar_id, crest_id, profile_public, custom_avatar_image
+                  avatar_id, crest_id, profile_public, custom_avatar_image, annee_naissance
       `,
       [
         participantId,
@@ -150,6 +154,8 @@ export async function updateParticipantWithAdminRight(req, res) {
         participant.prenom,
         cleanEmail(participant.email),
         participant.passport,
+        participant.passportDecouverte,
+        participant.passeportFfme,
         participant.sexe,
         participant.cotisation,
         participant.ffme,
@@ -159,6 +165,8 @@ export async function updateParticipantWithAdminRight(req, res) {
         avatarId,
         crestId,
         profilePublic,
+        participant.anneeNaissance,
+        participant.cotisationPrecedente ?? null,
       ],
     );
 
@@ -218,6 +226,7 @@ export async function setUserParticipantAssociationWithAdminRight(req, res) {
       await client.query("rollback");
       return res.status(404).json({ error: "Compte introuvable" });
     }
+
 
     let targetParticipant = null;
     if (participantId !== null) {
@@ -310,10 +319,6 @@ export async function approveVerifiedAccountWithParticipantRole(req, res) {
     if (!target) {
       await client.query("rollback");
       return res.status(404).json({ error: "Compte introuvable" });
-    }
-    if (!target.email_verified_at) {
-      await client.query("rollback");
-      return res.status(409).json({ error: "L’adresse e-mail doit être confirmée avant l’approbation du compte." });
     }
     if (!target.participant_id) {
       await client.query("rollback");

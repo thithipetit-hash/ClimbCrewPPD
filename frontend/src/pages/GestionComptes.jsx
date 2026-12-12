@@ -23,6 +23,7 @@ export default function GestionComptes({
   const [associationBusy, setAssociationBusy] = useState(false);
   const [approvingUserId, setApprovingUserId] = useState(null);
   const [adminRoleSavingId, setAdminRoleSavingId] = useState(null);
+  const [accountSort, setAccountSort] = useState("name");
 
   async function handleApprove(userId) {
     setApprovingUserId(userId);
@@ -91,8 +92,19 @@ export default function GestionComptes({
     return <div className="card"><div className="muted-box">Cette section est réservée aux administrateurs authentifiés.</div></div>;
   }
 
-  const pendingUsers = adminAuthUsers.filter((user) => user.status === "pending");
-  const otherUsers = adminAuthUsers.filter((user) => user.status !== "pending");
+  const sortAccounts = (users) => [...users].sort((a, b) => {
+    if (accountSort === "created") {
+      const left = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const right = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return right - left;
+    }
+    const lastName = String(a.nom || "").localeCompare(String(b.nom || ""), "fr", { sensitivity: "base" });
+    if (lastName !== 0) return lastName;
+    return String(a.prenom || "").localeCompare(String(b.prenom || ""), "fr", { sensitivity: "base" });
+  });
+
+  const pendingUsers = sortAccounts(adminAuthUsers.filter((user) => user.status === "pending"));
+  const otherUsers = sortAccounts(adminAuthUsers.filter((user) => user.status !== "pending"));
 
   function participantOptionsForUser(user) {
     const currentParticipantId = String(user.participantId || "");
@@ -114,22 +126,6 @@ export default function GestionComptes({
     downloadFile("emails-comptes-approuves.txt", approvedLinkedEmails.join("; "), "text/plain;charset=utf-8;");
     setAssociationError("");
     setAssociationMessage(`${approvedLinkedEmails.length} adresse(s) e-mail exportée(s) au format Outlook.`);
-  }
-
-  async function runAutomaticAssociations() {
-    setAssociationBusy(true);
-    setAssociationError("");
-    setAssociationMessage("");
-    try {
-      const result = await apiFetch("/admin/auth/associations/auto", { method: "POST" });
-      setAssociationMessage(`${result.associatedCount || 0} association(s) créée(s) par e-mail identique. ${result.ambiguousCount || 0} ambiguë(s), ${result.unavailableCount || 0} déjà utilisée(s), ${result.unmatchedCount || 0} sans correspondance à associer manuellement.`);
-      await refreshAccountData();
-      if ((result.associatedUserIds || []).map(String).includes(String(authUser?.id || ""))) window.location.reload();
-    } catch (error) {
-      setAssociationError(String(error.message || error));
-    } finally {
-      setAssociationBusy(false);
-    }
   }
 
   async function saveManualAssociation(user) {
@@ -182,7 +178,7 @@ export default function GestionComptes({
           onChange={(event) => setAdminRole(user, event.target.checked)}
         /> Administrateur
       </label>
-      {user.status === "pending" && <Button onClick={() => handleApprove(user.id)} disabled={approvingUserId === user.id}>{approvingUserId === user.id ? "Approbation…" : "Approuver"}</Button>}
+      {user.status === "pending" && user.participantId && <Button onClick={() => handleApprove(user.id)} disabled={approvingUserId === user.id}>{approvingUserId === user.id ? "Approbation…" : "Approuver"}</Button>}
       {user.status !== "revoked" ? <Button variant="danger" onClick={() => revokeUserAccess(user.id)}>Répudier</Button> : <Button onClick={() => reactivateUserAccess(user.id)}>Réactiver</Button>}
       <Button variant="secondary" onClick={() => generatePasswordResetToken(user.id)}>Code reset</Button>
       {Number(authUser?.id) !== Number(user.id) && <Button variant="danger" onClick={() => deleteUserAccount(user)}>Supprimer le compte</Button>}
@@ -208,25 +204,33 @@ export default function GestionComptes({
     );
   };
 
-  const renderAccountBody = (user) => (
-    <div style={{ marginTop: 10 }}>
-      <div className="card-header"><div className="small">{user.email} · rôle {user.role} · statut {user.status}</div>{renderAccountActions(user)}</div>
-      <div className="small">Créé le {user.created_at ? formatDateFr(user.created_at.slice(0, 10)) : "-"}{user.last_login_at ? ` · dernière connexion le ${formatDateFr(user.last_login_at.slice(0, 10))}` : " · aucune connexion"}</div>
-      {renderAssociation(user)}
-    </div>
-  );
+  const renderAccountBody = (user) => {
+    return (
+      <div style={{ marginTop: 10 }}>
+        <div className="card-header"><div className="small">{user.email} · rôle {user.role} · statut {user.status}</div>{renderAccountActions(user)}</div>
+        <div className="small">Créé le {user.created_at ? formatDateFr(user.created_at.slice(0, 10)) : "-"}{user.last_login_at ? ` · dernière connexion le ${formatDateFr(user.last_login_at.slice(0, 10))}` : " · aucune connexion"}</div>
+        {renderAssociation(user)}
+      </div>
+    );
+  };
 
   return (
     <div className="card">
       <div className="card-header">
         <h2>Gestion des comptes</h2>
         <div className="group">
-          <Button onClick={runAutomaticAssociations} disabled={associationBusy}>Associations</Button>
+          <Button
+            variant="secondary"
+            onClick={() => setAccountSort((current) => current === "name" ? "created" : "name")}
+            title="Changer le critère de tri des comptes"
+          >
+            Tri : {accountSort === "name" ? "Nom" : "Date de création"}
+          </Button>
           <Button variant="secondary" onClick={refreshAccountData} disabled={associationBusy}>Actualiser</Button>
           <Button variant="secondary" onClick={exportApprovedLinkedEmailsOutlook} disabled={approvedLinkedEmails.length === 0}>Exporter les e-mails (Outlook)</Button>
         </div>
       </div>
-      <div className="small" style={{ marginBottom: 10 }}>Associations rattache les comptes non associés uniquement par adresse e-mail strictement identique. Les associations existantes ne sont jamais remplacées automatiquement. L'export e-mail ne reprend que les comptes approuvés reliés à une fiche grimpeur.</div>
+      <div className="small" style={{ marginBottom: 10 }}>Parcours d’un nouveau compte : association manuelle à une fiche grimpeur, puis approbation administrative (sans confirmation par e-mail). Une fiche déjà associée à un autre compte n’est pas proposée. L'export e-mail ne reprend que les comptes approuvés reliés à une fiche grimpeur.</div>
       {associationMessage && <div className="success" style={{ marginBottom: 12 }}>{associationMessage}</div>}
       {associationError && <div className="error" style={{ marginBottom: 12 }}>{associationError}</div>}
       {generatedResetToken && <div className="success" style={{ marginBottom: 12 }}>{generatedResetToken}</div>}

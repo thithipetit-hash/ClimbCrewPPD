@@ -1,0 +1,120 @@
+name: Non-régression fonctionnelle à la demande
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Installer le backend
+        working-directory: backend
+        run: npm ci --no-audit --no-fund
+      - name: Couverture backend
+        working-directory: backend
+        run: node --experimental-test-coverage --test
+      - name: Installer le frontend
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Couverture frontend
+        working-directory: frontend
+        run: node --experimental-test-coverage --test
+      - name: Construire le frontend
+        working-directory: frontend
+        run: npm run build
+      - name: Installer Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Parcours navigateur
+        working-directory: frontend
+        run: npx playwright test --config=playwright.config.mjs
+      - name: Rapport Playwright
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
+
+  authenticated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: climbcrew_test
+          POSTGRES_USER: climbcrew_test
+          POSTGRES_PASSWORD: climbcrew_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U climbcrew_test -d climbcrew_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      PORT: "3100"
+      DATABASE_URL: postgres://climbcrew_test:climbcrew_test_password@127.0.0.1:5432/climbcrew_test
+      PG_SSL: "false"
+      PUBLIC_URL: http://127.0.0.1:4173
+      FRONTEND_ORIGIN: http://127.0.0.1:4173
+      CORS_ORIGIN: http://127.0.0.1:4173
+      SECURE_COOKIES: "false"
+      COOKIE_SAMESITE: lax
+      EMAIL_ENABLED: "false"
+      BACKUP_ENABLED: "false"
+      REQUIRE_ADMIN_ACCOUNT_APPROVAL: "false"
+      ALLOW_FIRST_ADMIN_BOOTSTRAP: "true"
+      FIRST_ADMIN_EMAIL: admin@integration.test
+      BCRYPT_ROUNDS: "10"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Générer les mots de passe jetables
+        run: |
+          echo "FIRST_ADMIN_PASSWORD=Admin_$(openssl rand -hex 18)1!" >> "$GITHUB_ENV"
+          echo "BROWSER_MEMBER_PASSWORD=Member_$(openssl rand -hex 18)1!" >> "$GITHUB_ENV"
+      - name: Installer et démarrer le backend
+        working-directory: backend
+        run: |
+          npm ci --no-audit --no-fund
+          npm start > "$RUNNER_TEMP/climbcrew-backend.log" 2>&1 &
+          for attempt in {1..60}; do
+            if curl -fsS http://127.0.0.1:3100/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Installer le frontend et Chromium
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Construire le frontend connecté
+        working-directory: frontend
+        env:
+          VITE_API_URL: http://127.0.0.1:3100
+        run: npm run build
+      - name: Tester les comptes réels dans Chromium
+        working-directory: frontend
+        run: |
+          cp test/browser-fixtures/browser-auth.spec.mjs.txt test/browser-fixtures/browser-auth.spec.mjs
+          cp test/browser-fixtures/browser-auth.config.mjs.txt test/browser-fixtures/browser-auth.config.mjs
+          npx playwright test --config=test/browser-fixtures/browser-auth.config.mjs
+      - name: Rapport authentifié
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: authenticated-playwright-report
+          path: frontend/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
