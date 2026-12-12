@@ -113,3 +113,33 @@ test("un administrateur peut supprimer une réalisation d'un participant", async
   const response = await fixture.request("DELETE", "/realisations/:id", "admin", "11");
   assert.equal(response.statusCode, 200);
 });
+
+test("un membre modifie sa réalisation sans changer son propriétaire", async () => {
+  const f = createFixture();
+  const response = await f.request("PUT", "/realisations/:id", "user", "33", { commentaire: "Correction", participantId: "11" });
+  assert.equal(response.statusCode, 200);
+  const update = f.queries.find(({sql}) => sql.includes("update realisations"));
+  assert.equal(update.params.at(-1), "33");
+  assert.equal(update.params[5], "Correction");
+  assert.equal(update.params[12], null);
+});
+test("changer de voie détache les vidéos précédentes", async () => {
+  const f = createFixture();
+  const response = await f.request("PUT", "/realisations/:id", "user", "33", { voieId: "v2" });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.body.videoUrls, []);
+  assert.equal(f.queries.find(({sql}) => sql.includes("update realisations")).params[12], "[]");
+});
+test("un compte non associé ne peut pas modifier ou supprimer de réalisation", async () => {
+  const f = createFixture();
+  for (const method of ["PUT","DELETE"]) {
+    assert.equal((await f.request(method, "/realisations/:id", "user", null)).statusCode, 403);
+  }
+  assert.equal(f.queries.length, 0);
+});
+test("une date différente de celle de la séance empêche la modification", async () => {
+  const f = createFixture();
+  const response = await f.request("PUT", "/realisations/:id", "user", "33", { dateRealisation: "2026-10-30" });
+  assert.equal(response.statusCode, 400);
+  assert.equal(f.queries.some(({sql}) => sql.includes("update realisations")), false);
+});
