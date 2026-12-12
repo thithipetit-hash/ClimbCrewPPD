@@ -1,3 +1,4 @@
+import { getRealisationWarnings } from "../lib/realisation-mode.js";
 import { apiFetch } from "../lib/api.js";
 import { formatDateShortFr, formatRouteName } from "../lib/domain.js";
 
@@ -72,11 +73,12 @@ export function useRealisationPersistence({
   setState,
   myParticipantId,
   sessionsById,
+  requestConfirmation,
   onSuccess,
   onError,
   request = apiFetch,
 }) {
-  return async function updateRealisation(realisationId, patch) {
+  return async function updateRealisation(realisationId, patch, confirmedWarnings = false) {
     const target = state.realisations.find((item) => String(item.id) === String(realisationId));
     if (!target || (authUser?.role !== "admin" && String(target.participantId) !== String(myParticipantId))) {
       onError?.("Erreur : vous pouvez modifier uniquement vos propres réalisations.");
@@ -87,6 +89,19 @@ export function useRealisationPersistence({
     if (patch.sessionId) {
       const session = sessionsById[patch.sessionId];
       if (session) next.dateRealisation = `${session.date}T12:00:00`;
+    }
+
+    const relevantChange = ["voieId", "sessionId", "dateRealisation", "styleRealisation", "assureurId"].some(
+      (key) => String(target[key] ?? "") !== String(next[key] ?? ""),
+    );
+    const warnings = relevantChange ? getRealisationWarnings(next, state.realisations) : [];
+    if (warnings.length && !confirmedWarnings && requestConfirmation) {
+      requestConfirmation({
+        title: "Vérifier la réalisation",
+        message: warnings.join(" ") + " Confirmer la modification ?",
+        onConfirm: () => updateRealisation(realisationId, patch, true),
+      });
+      return;
     }
 
     setState((previous) => ({
