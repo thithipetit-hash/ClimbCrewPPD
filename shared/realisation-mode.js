@@ -124,3 +124,29 @@ export function formatRealisationModeCriterion(realisation, route = null) {
     : "Critère non précisé (historique)";
   return `${modeLabel} · ${criterionLabel}`;
 }
+
+/** Avertissements non bloquants, indépendants du calcul du CPR. */
+export function getRealisationWarnings(candidate, history = []) {
+  const others = history.filter((item) => (
+    String(item.participantId) === String(candidate.participantId)
+    && (!candidate.id || String(item.id) !== String(candidate.id))
+  ));
+  const date = String(candidate.dateRealisation || "").slice(0, 10);
+  const priorRoute = others.filter((item) => (
+    String(item.voieId) === String(candidate.voieId)
+    && String(item.dateRealisation || "").slice(0, 10) <= date
+  ));
+  const warnings = [];
+  const criterion = getRealisationCriterion(candidate);
+  if (["a_vue", "flash"].includes(criterion) && priorRoute.length) {
+    warnings.push("Une réalisation de cette voie existe déjà à cette date ou avant. Vérifiez le critère à vue / flash.");
+  }
+  const sameSession = others.filter((item) => String(item.sessionId) === String(candidate.sessionId));
+  if (sameSession.length >= 15) {
+    warnings.push("Plus de 15 réalisations pour cette séance : vérifiez la date et le nombre de voies.");
+  }
+  if (!candidate.assureurId) {
+    warnings.push("Aucun binôme assureur renseigné.");
+  }
+  return warnings;
+}
