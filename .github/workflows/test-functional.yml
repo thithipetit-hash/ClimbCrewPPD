@@ -106,7 +106,10 @@ jobs:
         run: npm run build
       - name: Tester les comptes réels dans Chromium
         working-directory: frontend
-        run: npx playwright test --config=test/browser-auth.config.mjs
+        run: |
+          cp test/browser-fixtures/browser-auth.spec.mjs.txt test/browser-fixtures/browser-auth.spec.mjs
+          cp test/browser-fixtures/browser-auth.config.mjs.txt test/browser-fixtures/browser-auth.config.mjs
+          npx playwright test --config=test/browser-fixtures/browser-auth.config.mjs
       - name: Rapport authentifié
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
