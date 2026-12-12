@@ -143,7 +143,7 @@ test("HTTP réalisations : POST, PUT et DELETE appliquent l'identité authentifi
         const owned = params[0] === "owned" && params[1] === false && String(params[2]) === "7";
         return { rows: [], rowCount: owned ? 1 : 0 };
       }
-      if (normalized.includes("select id from routes where id = $1")) {
+      if (normalized.includes("select id, moulinette_only from routes where id = $1")) {
         return { rows: [{ id: params[0] }], rowCount: 1 };
       }
       if (normalized.includes("from sessions s") && normalized.includes("session_participants")) {

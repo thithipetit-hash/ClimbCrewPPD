@@ -52,7 +52,7 @@ test("une réalisation refuse une vidéo qui n'appartient pas à sa voie", async
       const normalized = String(sql).replace(/\s+/g, " ").trim().toLowerCase();
       calls.push({ sql: normalized, params });
 
-      if (normalized.includes("select id from routes where id = $1")) {
+      if (normalized.includes("select id, moulinette_only from routes where id = $1")) {
         return { rows: [{ id: params[0] }], rowCount: 1 };
       }
       if (normalized.includes("from sessions s") && normalized.includes("session_participants")) {
@@ -101,7 +101,7 @@ test("une réalisation accepte au maximum trois vidéos appartenant à sa voie",
   const pool = {
     async query(sql, params = []) {
       const normalized = String(sql).replace(/\s+/g, " ").trim().toLowerCase();
-      if (normalized.includes("select id from routes where id = $1")) {
+      if (normalized.includes("select id, moulinette_only from routes where id = $1")) {
         return { rows: [{ id: params[0] }], rowCount: 1 };
       }
       if (normalized.includes("from sessions s") && normalized.includes("session_participants")) {

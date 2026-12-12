@@ -61,6 +61,8 @@ function rowToIntegrityCandidate(row, patch, participantId) {
   const chute = patch.chute ?? Boolean(row.chute);
   return {
     participantId: String(participantId),
+    styleRealisation: patch.styleRealisation ?? row.style_realisation,
+    modeRealisation: patch.modeRealisation ?? row.mode_realisation,
     sessionId: patch.sessionId ?? row.session_id,
     voieId: patch.voieId ?? row.voie_id,
     dateRealisation: patch.dateRealisation ?? row.date_realisation,
@@ -565,7 +567,7 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
 
       const currentResult = await pool.query(
         `
-          select participant_id, session_id, voie_id, date_realisation, chute, assureur_id, video_urls
+          select participant_id, session_id, voie_id, date_realisation, style_realisation, mode_realisation, chute, assureur_id, video_urls
           from realisations
           where id = $1 and ($2::boolean or participant_id::text = $3)
           limit 1

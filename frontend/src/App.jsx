@@ -1,3 +1,4 @@
+import { getRealisationWarnings } from "./lib/realisation-mode.js";
 import React, { useEffect, useMemo } from "react";
 
 import Button from "./components/Button.jsx";
@@ -711,6 +712,7 @@ function App() {
     setState,
     myParticipantId,
     sessionsById,
+    requestConfirmation,
     onSuccess: setConfirmationMessage,
     onError: setSyncMessage,
   });
@@ -761,7 +763,7 @@ function App() {
 
   const realisationSubmitInFlight = React.useRef(false);
 
-  async function addRealisation() {
+  async function addRealisation(confirmedWarnings = false) {
     if (realisationSubmitInFlight.current || realisationSaving) return;
     if (authUser?.role !== "admin" && (!myParticipantId || String(newRealisation.participantId) !== String(myParticipantId))) {
       setSyncMessage("Erreur : vous pouvez enregistrer uniquement vos propres réalisations.");
@@ -786,6 +788,16 @@ function App() {
       }),
       participantId: String(newRealisation.participantId),
     };
+
+    const warnings = getRealisationWarnings(realisation, state.realisations);
+    if (warnings.length && confirmedWarnings !== true) {
+      requestConfirmation({
+        title: "Vérifier la réalisation",
+        message: warnings.join(" ") + " Confirmer l’enregistrement ?",
+        onConfirm: () => addRealisation(true),
+      });
+      return;
+    }
 
     realisationSubmitInFlight.current = true;
     setRealisationSaving(true);

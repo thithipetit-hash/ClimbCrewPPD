@@ -1,3 +1,5 @@
+import { isSuccessfulRealisation, getRealisationMode } from "../shared/realisation-mode.js";
+
 export class RealisationIntegrityError extends Error {
   constructor(message, field, status = 400) {
     super(message);
@@ -12,11 +14,18 @@ export async function assertRealisationIntegrity({ pool, realisation, participan
   if (!ownerId) throw new RealisationIntegrityError("Compte non relié à un grimpeur", "participantId", 403);
 
   const routeResult = await pool.query(
-    "select id from routes where id = $1 limit 1",
+    "select id, moulinette_only from routes where id = $1 limit 1",
     [realisation.voieId],
   );
   if (routeResult.rowCount === 0) {
     throw new RealisationIntegrityError("La voie sélectionnée n'existe pas.", "voieId");
+  }
+
+  if (realisation.chute && isSuccessfulRealisation(realisation)) {
+    throw new RealisationIntegrityError("Une réalisation enchaînée ne peut pas comporter de chute. Modifiez le critère ou le vol.", "styleRealisation");
+  }
+  if (routeResult.rows[0].moulinette_only && getRealisationMode(realisation) === "en_tete" && realisation.modeRealisation) {
+    throw new RealisationIntegrityError("Cette voie est réservée à la moulinette.", "modeRealisation");
   }
 
   // participant_id est historique : certaines bases l'ont encore en text,
