@@ -146,3 +146,19 @@ for (const scale of [1.25, 1.5, 2]) {
     }
   });
 }
+
+test("le geste de pincement natif agrandit la page", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("button", { name: "Se connecter", exact: true })).toBeVisible();
+  const session = await page.context().newCDPSession(page);
+  const { width, height } = page.viewportSize();
+  const x = Math.round(width / 2), y = Math.round(height / 2);
+  try {
+    await session.send("Input.synthesizePinchGesture", {
+      x, y, scaleFactor: 1.5, gestureSourceType: "touch", relativeSpeed: 400,
+    });
+    await expect.poll(() => page.evaluate(() => window.visualViewport.scale)).toBeGreaterThan(1.2);
+  } finally {
+    await session.detach();
+  }
+});
