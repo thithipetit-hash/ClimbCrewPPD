@@ -8,6 +8,11 @@ async function dismissStartupVideo(page) {
   await expect(page.locator(".startup-video")).toHaveCount(0, { timeout: 5_000 });
 }
 
+// Les tests responsive non authentifiés ne dépendent pas du DNS Docker.
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/auth/me", route => route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "Authentification requise" }) }));
+});
+
 function shortElementName(element) {
   const id = element.id ? `#${element.id}` : "";
   const classes = typeof element.className === "string" && element.className.trim()
@@ -27,8 +32,7 @@ test("l'application est directement disponible sans vidéo d'introduction", asyn
   await expect(page.getByRole("button", { name: "Passer" })).toHaveCount(0);
   await expect(page.locator("body")).not.toHaveClass(/startup-video-active/);
 
-  const interactiveCount = await page.locator("button, a, input, select, textarea").count();
-  expect(interactiveCount, "L'application sans intro doit exposer au moins un contrôle interactif").toBeGreaterThan(0);
+  await expect(page.locator("button, a, input, select, textarea").first()).toBeVisible();
   expect(pageErrors, `Erreurs JavaScript au chargement: ${pageErrors.join(" | ")}`).toEqual([]);
 });
 
@@ -115,3 +119,30 @@ test("les contrôles interactifs visibles restent accessibles", async ({ page })
 
   expect(inaccessible, `Contrôles hors écran: ${JSON.stringify(inaccessible)}`).toEqual([]);
 });
+
+for (const scale of [1.25, 1.5, 2]) {
+  test("zoom mobile " + Math.round(scale * 100) + " % : connexion utilisable", async ({ page }) => {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await dismissStartupVideo(page);
+    const login = page.getByRole("button", { name: "Se connecter", exact: true });
+    await expect(login).toBeVisible();
+    const viewport = await page.locator('meta[name="viewport"]').getAttribute("content");
+    expect(viewport).not.toMatch(/user-scalable\s*=\s*(no|0)/i);
+    const max = viewport.match(/maximum-scale\s*=\s*([\d.]+)/i);
+    if (max) expect(Number(max[1])).toBeGreaterThanOrEqual(2);
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: scale });
+      await expect.poll(() => page.evaluate(() => window.visualViewport.scale)).toBeCloseTo(scale, 1);
+      await page.getByLabel("Email", { exact: true }).fill("zoom@example.invalid");
+      await page.getByLabel("Mot de passe", { exact: true }).fill("TestZoom123!");
+      await login.scrollIntoViewIfNeeded();
+      await expect(login).toBeEnabled();
+      // Ne pas soumettre de véritables identifiants : contrôle de la cible tactile.
+      await login.click({ trial: true });
+    } finally {
+      await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+      await session.detach();
+    }
+  });
+}
