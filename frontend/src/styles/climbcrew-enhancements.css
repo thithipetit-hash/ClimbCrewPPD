@@ -286,7 +286,7 @@
       width:100%!important; box-sizing:border-box!important; justify-content:space-between!important;
       background:transparent!important; border-radius:999px!important;
     }
-    .shell { touch-action:pan-y; overscroll-behavior-x:contain; }
+    .shell { touch-action: auto; }
 
     /* La liste s'adapte à la largeur disponible tout en conservant chaque
        inscrit sur une seule ligne. */
