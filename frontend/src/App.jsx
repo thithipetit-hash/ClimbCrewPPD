@@ -712,6 +712,7 @@ function App() {
     setState,
     myParticipantId,
     sessionsById,
+    requestConfirmation,
     onSuccess: setConfirmationMessage,
     onError: setSyncMessage,
   });
