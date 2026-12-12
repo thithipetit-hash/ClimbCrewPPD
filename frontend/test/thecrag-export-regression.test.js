@@ -12,7 +12,7 @@ test("export theCrag : filtrage inclusif et ordre chronologique",()=>{
   const result=buildTheCragExport({participant,startDate:" 2026-12-01 ",routesById:{v1:route},realisations:[climb("2026-12-12","flash"),climb("2026-11-30"),climb("2026-12-01")]});
   assert.equal(result.count,2);
   assert.equal(result.startDate,"2026-12-01");
-  assert.match(result.filename,/elodie-test-depuis-2026-12-01\.csv$/);
+  assert.match(result.filename,/test-elodie-depuis-2026-12-01\.csv$/);
   assert.ok(result.csv.indexOf("2026-12-01")<result.csv.indexOf("2026-12-12"));
   assert.ok(!result.csv.includes("2026-11-30"));
   assert.ok(result.csv.includes('"6a+"'));
