@@ -36,7 +36,7 @@ test("administrateur : connexion, création et validation d'un compte, export, d
   await sidebar.getByRole("button", { name: "Gestion des comptes", exact: true }).click();
   expect((await api(page, "/admin/auth/users")).status()).toBe(200);
 
-  const memberContext = await browser.newContext();
+  const memberContext = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625 });
   try {
     const member = await memberContext.newPage();
     await member.goto(base);
@@ -74,7 +74,27 @@ test("administrateur : connexion, création et validation d'un compte, export, d
     await expect(memberSidebar.getByRole("button", { name: "Planning", exact: true })).toBeVisible();
     expect((await api(member, "/admin/export-data")).status()).toBe(403);
     expect((await api(member, "/team-challenge-2027")).status()).toBe(200);
-    await memberSidebar.getByRole("button", { name: "Se déconnecter" }).click();
+    const zoomSession = await memberContext.newCDPSession(member);
+    try {
+      for (const scale of [1.25, 1.5, 2]) {
+        await zoomSession.send("Emulation.setPageScaleFactor", { pageScaleFactor: scale });
+        await expect.poll(() => member.evaluate(() => window.visualViewport.scale)).toBeCloseTo(scale, 1);
+        const navigation = await menu(member);
+        const planning = navigation.getByRole("button", { name: "Planning", exact: true });
+        await planning.scrollIntoViewIfNeeded();
+        await expect(planning).toBeEnabled();
+        await planning.click();
+        const reopened = await menu(member);
+        await expect(reopened.getByRole("button", { name: "Planning", exact: true })).toBeVisible();
+        const logout = reopened.getByRole("button", { name: "Se déconnecter" });
+        await logout.scrollIntoViewIfNeeded();
+        await logout.click({ trial: true });
+      }
+    } finally {
+      await zoomSession.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+      await zoomSession.detach();
+    }
+    await (await menu(member)).getByRole("button", { name: "Se déconnecter" }).click();
     await expect(member.getByRole("button", { name: "Se connecter", exact: true })).toBeVisible();
     expect((await api(member, "/participants")).status()).toBe(401);
   } finally {
