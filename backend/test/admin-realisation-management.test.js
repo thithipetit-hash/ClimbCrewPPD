@@ -15,7 +15,7 @@ function createFixture() {
   const pool = {
     async query(sql, params = []) {
       queries.push({ sql, params });
-      if (sql.includes("select id from routes")) return { rowCount: 1, rows: [{ id: "v1" }] };
+      if (sql.includes("select id, moulinette_only from routes")) return { rowCount: 1, rows: [{ id: "v1" }] };
       if (sql.includes("select s.date")) {
         return { rowCount: 1, rows: [{ date: "2026-10-29" }] };
       }
