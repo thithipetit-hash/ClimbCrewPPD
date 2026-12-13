@@ -45,3 +45,4 @@ Thumbs.db
 
 # Outils locaux de développement.
 .claude/
+/frontend/public/mediapipe-local/
