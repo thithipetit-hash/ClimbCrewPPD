@@ -67,6 +67,10 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(fetch(request).catch(async () => {
       const cache = await caches.open(CACHE_NAME);
+      // Une navigation directe vers un PDF doit conserver le type du document.
+      if (path.startsWith("/assets/competences-ffme/") && path.endsWith(".pdf")) {
+        return (await cache.match(request, { ignoreSearch: true })) || Response.error();
+      }
       const fallback = path === OFFLINE_PATH ? "/competences-offline.html" : "/";
       const cached = await cache.match(fallback);
       return cached || Response.error();
