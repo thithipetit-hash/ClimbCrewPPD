@@ -139,7 +139,7 @@ for (const scale of [1.25, 1.5, 2]) {
       await login.scrollIntoViewIfNeeded();
       await expect(login).toBeEnabled();
       // Ne pas soumettre de véritables identifiants : contrôle de la cible tactile.
-      await login.click({ trial: true });
+      await login.click({ trial: true, timeout: 8_000 });
     } finally {
       await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
       await session.detach();
@@ -154,9 +154,18 @@ test("le geste de pincement natif agrandit la page", async ({ page }) => {
   const { width, height } = page.viewportSize();
   const x = Math.round(width / 2), y = Math.round(height / 2);
   try {
-    await session.send("Input.synthesizePinchGesture", {
-      x, y, scaleFactor: 1.5, gestureSourceType: "touch", relativeSpeed: 400,
-    });
+    // Deux contacts explicites : le geste synthétique CDP de haut niveau
+    // ne déclenchait aucun changement de visualViewport sur les trois profils.
+    const points = distance => [
+      { x: x - distance, y, id: 1 },
+      { x: x + distance, y, id: 2 },
+    ];
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(25) });
+    for (const distance of [35, 45, 60, 80, 100]) {
+      await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(distance) });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    }
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await expect.poll(() => page.evaluate(() => window.visualViewport.scale)).toBeGreaterThan(1.2);
   } finally {
     await session.detach();
