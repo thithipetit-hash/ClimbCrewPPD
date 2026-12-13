@@ -8,7 +8,8 @@ const [source, serverSource] = await Promise.all([
 ]);
 
 test("setup-db reste protégé et applique les migrations puis initialise l'administrateur", () => {
-  assert.match(source, /app\.get\("\/setup-db", requireSetupAccess, async/);
+  assert.match(source, /app\.post\("\/setup-db", requireSetupAccess, async/);
+  assert.match(source, /res\.status\(405\)/);
   assert.match(source, /const migrations = await runMigrations\(\)/);
   assert.match(source, /await ensureDefaultAdmin\(\)/);
   assert.match(source, /firstAdminEmailConfigured: Boolean\(firstAdminEmail\)/);
