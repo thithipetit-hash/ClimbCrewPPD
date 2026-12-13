@@ -7,11 +7,7 @@ export function isManagedSession(session) {
     || (session?.status === "libre" && Boolean(session.referentId));
 }
 
-export function getSessionParticipantIds(session) {
-  // participantIds reste la liste des inscriptions explicites affichées dans le planning.
-  // L'effectif réel est calculé séparément avec les rôles de séance.
-  return [...new Set((session?.participantIds || []).map(String))];
-}
+export { getSessionParticipantIds } from "../../../shared/session-rules.js";
 
 export function getParticipantSessionDays(sessions, participantId) {
   if (!participantId) return [];

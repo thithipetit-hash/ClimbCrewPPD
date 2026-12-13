@@ -17,3 +17,14 @@ Thumbs.db
 
 backups/
 **/*.dump
+**/backups/
+**/*.dump.mailed
+**/*.private.json
+**/.env
+**/.env.*
+docs/imports/
+backend/import-data*.json
+backend/test/
+backend/**/*.test.js
+shared/**/*.test.js
+backend/tools/

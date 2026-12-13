@@ -9,6 +9,16 @@ import {
 import { addRealisationKudo, removeRealisationKudo } from "./realisation-kudo-service.js";
 
 const CHAT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+// Même contrôle à la lecture pour les fichiers enregistrés avant cette règle.
+function chatAttachmentType(bytes) {
+  if (bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return "image/png";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  const header = bytes.toString("latin1", 0, 12);
+  if (/^GIF8[79]a/.test(header)) return "image/gif";
+  if (header.startsWith("RIFF") && header.slice(8) === "WEBP") return "image/webp";
+  return "application/octet-stream";
+}
+
 const KUDO_REACTION = "👍";
 const CHAT_REACTIONS_SQL = `coalesce((
   select json_agg(
@@ -123,15 +133,20 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
   app.get("/chat/messages/:id/attachment", requireAuth, async (req, res) => {
     try {
       const { rows } = await pool.query(
-        `select attachment_name, attachment_mime_type, attachment_content
+        `select attachment_name, attachment_content
          from chat_messages where id = $1 limit 1`,
         [req.params.id],
       );
       const item = rows[0];
       if (!item?.attachment_content) return res.status(404).json({ error: "Fichier introuvable." });
-      const safeName = String(item.attachment_name || "fichier").replace(/[\r\n"]/g, "_");
-      res.set("Content-Type", item.attachment_mime_type || "application/octet-stream");
-      res.set("Content-Disposition", `inline; filename="${safeName}"`);
+      const type = chatAttachmentType(item.attachment_content);
+      res.attachment(item.attachment_name || "fichier");
+      if (type.startsWith("image/")) {
+        res.set("Content-Disposition", res.get("Content-Disposition").replace(/^attachment/, "inline"));
+      }
+      res.set("Content-Type", type);
+      res.set("X-Content-Type-Options", "nosniff");
+      res.set("Content-Security-Policy", "default-src 'none'; sandbox");
       res.set("Cache-Control", "private, max-age=300");
       return res.send(item.attachment_content);
     } catch (error) {
@@ -385,8 +400,7 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
         }
         const fileName = decodeHeader(req.headers["x-file-name"], "fichier") || "fichier";
         const message = validateChatMessage(decodeHeader(req.headers["x-chat-message"], "", 2000), { required: false });
-        const mimeType = String(req.headers["content-type"] || "application/octet-stream")
-          .split(";")[0].trim().toLowerCase().slice(0, 160);
+        const mimeType = chatAttachmentType(req.body);
         const { rows } = await pool.query(
           `insert into chat_messages (
              participant_id, message, attachment_name, attachment_mime_type, attachment_size, attachment_content
