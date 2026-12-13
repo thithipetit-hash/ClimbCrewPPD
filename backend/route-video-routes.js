@@ -179,8 +179,9 @@ export function installRouteVideoRoutes(app, { requireAuth, requireAdmin, pool }
     if (!VIDEO_UPLOAD_ID_PATTERN.test(uploadId)) {
       return res.status(400).json({ error: "Identifiant de transfert vidéo invalide." });
     }
-    const client=await pool.connect();
+    let client;
     try {
+      client = await pool.connect();
       await client.query("begin");
       const chunks=await client.query(
         `select part_number,realisation_id,route_id,file_name,mime_type,total_parts,total_bytes,octet_length(content)::integer content_bytes
@@ -205,9 +206,9 @@ export function installRouteVideoRoutes(app, { requireAuth, requireAdmin, pool }
       await client.query("commit");
       res.status(201).json({url,route:routeDbToApi(updated.rows[0])});
     } catch(error) {
-      try { await client.query("rollback"); } catch {}
+      if (client) await client.query("rollback").catch(() => {});
       res.status(error.status||500).json({error:error.message||"Assemblage vidéo impossible."});
-    } finally { client.release(); }
+    } finally { client?.release(); }
   });
 
   app.post(
@@ -282,8 +283,9 @@ export function installRouteVideoRoutes(app, { requireAuth, requireAdmin, pool }
   );
 
   app.delete("/routes/:id/videos/:videoId", requireAuth, requireAdmin, async (req, res) => {
-    const client = await pool.connect();
+    let client;
     try {
+      client = await pool.connect();
       await client.query("begin");
       const deleted = await client.query(
         `delete from route_videos where id = $1 and route_id = $2 returning file_name`,
@@ -323,11 +325,11 @@ export function installRouteVideoRoutes(app, { requireAuth, requireAdmin, pool }
       await client.query("commit");
       return res.json({ ok: true, route: routeDbToApi(updated.rows[0]) });
     } catch (error) {
-      await client.query("rollback");
+      if (client) await client.query("rollback").catch(() => {});
       console.error("DELETE /routes/:id/videos/:videoId", error);
       return res.status(500).json({ error: error.message || "Suppression de la vidéo impossible" });
     } finally {
-      client.release();
+      client?.release();
     }
   });
 }
