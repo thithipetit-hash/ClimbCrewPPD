@@ -24,14 +24,21 @@ test("la bibliothèque autonome ouvre les fiches sans API ni lecteur externe", a
 });
 
 test("une fois préparée, la bibliothèque reste consultable sans réseau", async ({ page, context }) => {
+  await page.goto("/deployment-version.json");
+  const version = await page.evaluate(async () => {
+    const old = await caches.open("climbcrew-competences-shell-261027.004");
+    await old.put("/", new Response("ancienne version"));
+    return (await (await fetch("/deployment-version.json")).json()).version;
+  });
   await page.goto("/competences/hors-ligne", { waitUntil: "domcontentloaded" });
   await expect(page.getByText(/Bibliothèque préparée pour une consultation sans réseau/i)).toBeVisible({ timeout: 20_000 });
   const cached = await page.evaluate(async () => {
     const names = (await caches.keys()).filter((name) => name.startsWith("climbcrew-competences-shell-"));
     const shell = await caches.open(names[0]);
     const keys = (await shell.keys()).map((request) => new URL(request.url).pathname);
-    return { controlled: Boolean(navigator.serviceWorker.controller), keys };
+    return { names, controlled: Boolean(navigator.serviceWorker.controller), keys };
   });
+  expect(cached.names).toEqual([`climbcrew-competences-shell-${version}`]);
   expect(cached.controlled, "Le navigateur doit être contrôlé avant le passage hors-ligne").toBe(true);
   expect(cached.keys).toContain("/");
   expect(cached.keys.filter((key) => key.startsWith("/assets/competences-ffme/illustrations/") && key.endsWith(".webp")).length).toBe(25);

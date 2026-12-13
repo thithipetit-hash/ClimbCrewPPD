@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -13,11 +14,25 @@ if (!/^\d{6}\.\d{3}$/.test(appVersion)) {
 // Comme en production, empêcher les bibliothèques de contacter des services tiers.
 const localHeaders = { "Content-Security-Policy": "connect-src 'self'" };
 
+const versionOfflineCache = {
+  // Les fichiers de public sont copiés sans transformation par Vite.
+  name: "version-competences-cache",
+  writeBundle({ dir }) {
+    const worker = resolve(dir, "competences-sw.js");
+    const source = readFileSync(worker, "utf8");
+    if (!source.includes("__APP_VERSION__")) throw new Error("Version du cache hors ligne introuvable");
+    writeFileSync(worker, source.replace("__APP_VERSION__", appVersion));
+  },
+};
+
 export default defineConfig({
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion),
   },
   plugins: [react()],
+  build: {
+    rollupOptions: { plugins: [versionOfflineCache] },
+  },
   preview: { headers: localHeaders },
   server: {
     headers: localHeaders,
