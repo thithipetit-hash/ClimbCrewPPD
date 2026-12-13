@@ -57,6 +57,20 @@ test("une fois préparée, la bibliothèque reste consultable sans réseau", asy
     await expect.poll(() => officialPage.evaluate((img) => img.naturalWidth)).toBeGreaterThan(100);
     await expect(page.getByText("Développer l'observation et l'anticipation")).toBeVisible();
     await expect(page.locator(".competence-resource").last().locator("a[download]")).toHaveAttribute("href", "/assets/competences-ffme/lecture.pdf");
+
+    // Ouvrir le document comme une navigation, sans dépendre du lecteur PDF du navigateur.
+    const pdfPath = "/assets/competences-ffme/lecture.pdf";
+    const navigation = page.waitForResponse(response =>
+      response.request().isNavigationRequest() && new URL(response.url()).pathname === pdfPath
+    );
+    await page.evaluate(path => {
+      const frame = document.createElement("iframe");
+      frame.src = path;
+      document.body.append(frame);
+    }, pdfPath);
+    const pdf = await navigation;
+    expect(pdf.fromServiceWorker()).toBe(true);
+    expect(pdf.headers()["content-type"]).toContain("application/pdf");
   } finally {
     if (!page.isClosed()) await context.setOffline(false);
   }
