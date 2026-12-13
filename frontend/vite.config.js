@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -17,7 +18,20 @@ export default defineConfig({
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion),
   },
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      // Les fichiers de public sont copiés sans transformation par Vite.
+      name: "version-competences-cache",
+      apply: "build",
+      writeBundle({ dir }) {
+        const worker = resolve(dir, "competences-sw.js");
+        const source = readFileSync(worker, "utf8");
+        if (!source.includes("__APP_VERSION__")) throw new Error("Version du cache hors ligne introuvable");
+        writeFileSync(worker, source.replace("__APP_VERSION__", appVersion));
+      },
+    },
+  ],
   preview: { headers: localHeaders },
   server: {
     headers: localHeaders,

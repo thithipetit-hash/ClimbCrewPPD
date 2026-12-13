@@ -1,6 +1,6 @@
 // Cache exclusivement les ressources publiques nécessaires à la bibliothèque locale.
 // Ne jamais mettre en cache les API, comptes, sauvegardes ou marqueurs de déploiement.
-const CACHE_NAME = "climbcrew-competences-shell-261027.004";
+const CACHE_NAME = "climbcrew-competences-shell-__APP_VERSION__";
 const OFFLINE_PATH = "/competences/hors-ligne";
 
 self.addEventListener("install", (event) => {
