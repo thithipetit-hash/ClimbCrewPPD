@@ -3,7 +3,6 @@ import { spawn } from "node:child_process";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 import { purgeExpiredSecurityData } from "../admin-users/security-retention-service.js";
-import { hashToken } from "../admin-users/security.js";
 
 const { Pool } = pg;
 const PORT = Number(process.env.PORT || 3100);
@@ -18,7 +17,8 @@ const server = spawn(
   ["--import", "./deployment-bootstrap.js", "server.js"],
   {
     cwd: process.cwd(),
-    env: process.env,
+    // Les scénarios cumulés dépassent 30 écritures en une minute depuis le même client de test.
+    env: { ...process.env, PRE_BODY_RATE_LIMIT_PER_MINUTE: "60" },
     stdio: "inherit",
   },
 );
@@ -139,6 +139,42 @@ async function run() {
     [participantId, memberEmail, memberHash],
   );
   const member = await login(memberEmail, memberPassword);
+
+  // Une vraie session sans fiche ne doit pas donner accès aux fichiers du club.
+  const unlinkedEmail = `unlinked-${memberEmail}`;
+  await pool.query(
+    `insert into users (email, prenom, nom, password_hash, role, is_admin, status, approved_at, email_verified_at)
+     values ($1, 'Integration', 'Sans fiche', $2, 'user', false, 'active', now(), now())`,
+    [unlinkedEmail, memberHash],
+  );
+  const unlinked = await login(unlinkedEmail, memberPassword);
+  for (const [filename, content, disposition] of [
+    ["image.png", Buffer.from("89504e470d0a1a0a", "hex"), "inline"],
+    ["document.pdf", Buffer.from("%PDF-1.4"), "attachment"],
+    ["video.mp4", Buffer.from("00000018667479706d703432", "hex"), "attachment"],
+  ]) {
+    const upload = await fetch(`${BASE_URL}/chat/messages/attachment`, {
+      method: "POST",
+      headers: {
+        Cookie: member.cookies,
+        "X-CSRF-Token": member.csrf,
+        "X-File-Name": filename,
+        "Content-Type": "application/octet-stream",
+      },
+      body: content,
+    });
+    assert.equal(upload.status, 201);
+    const { id } = await upload.json();
+    const url = `${BASE_URL}/chat/messages/${id}/attachment`;
+    const read = cookies => fetch(url, { headers: { Cookie: cookies } });
+    assert.equal((await read("")).status, 401);
+    assert.equal((await read(unlinked.cookies)).status, 403);
+    assert.equal((await read(admin.cookies)).status, admin.user.participantId ? 200 : 403);
+    const file = await read(member.cookies);
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get("content-disposition").split(";")[0], disposition);
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), content);
+  }
 
   const ownTeam = await jsonRequest(`/team-challenge-2027/members/${participantId}`, {
     cookies: member.cookies,
@@ -594,6 +630,36 @@ async function run() {
   const staleParticipantAfter = await pool.query(`select id from participants where id=$1`, [staleParticipant.rows[0].id]);
   assert.equal(staleUserAfter.rowCount, 0);
   assert.equal(staleParticipantAfter.rowCount, 0);
+  const secondSession = await login(memberEmail, memberPassword);
+  const postAccount = (path, body) => jsonRequest(path, {
+    method: "POST", cookies: member.cookies, csrf: member.csrf, body,
+  });
+  const newPassword = "Updated_Integration2!";
+  const changePassword = currentPassword =>
+    postAccount("/auth/change-password", { currentPassword, newPassword });
+  const changeEmail = (currentPassword, newEmail) =>
+    postAccount("/auth/change-email/request", { currentPassword, newEmail });
+
+  assert.equal((await changePassword("incorrect")).response.status, 401);
+  assert.equal((await changePassword(memberPassword)).response.status, 200);
+  const current = await jsonRequest("/auth/me", { cookies: member.cookies });
+  assert.equal(current.response.status, 200);
+  assert.doesNotMatch(JSON.stringify(current.payload), /password_hash|passwordHash|\$2[aby]\$/);
+  assert.equal((await jsonRequest("/auth/me", { cookies: secondSession.cookies })).response.status, 401);
+  const oldLogin = await jsonRequest("/auth/login", {
+    method: "POST", body: { email: memberEmail, password: memberPassword },
+  });
+  assert.equal(oldLogin.response.status, 401);
+  await login(memberEmail, newPassword);
+
+  const newEmail = `new-${memberEmail}`;
+  assert.equal((await changeEmail(memberPassword, newEmail)).response.status, 401);
+  assert.equal((await changeEmail(newPassword, adminEmail)).response.status, 409);
+  const requested = await changeEmail(newPassword, newEmail);
+  assert.equal(requested.response.status, 200);
+  assert.equal(requested.payload.pendingEmail, newEmail);
+  const pending = await pool.query("select pending_email from users where email = $1", [memberEmail]);
+  assert.equal(pending.rows[0].pending_email, newEmail);
 
   console.log("Intégration sécurité ClimbCrew : OK");
 }

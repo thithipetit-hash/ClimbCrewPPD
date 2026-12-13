@@ -234,6 +234,15 @@ export async function resendAccountConfirmationEmail(req, res) {
  * Active ou retire le droit administrateur et synchronise le participant lié.
  * Une protection empêche la suppression du dernier administrateur actif.
  */
+async function verifyCurrentPassword(userId, password) {
+  const { rows } = await getPool().query(
+    "select password_hash from users where id = $1 and status = 'active'",
+    [userId],
+  );
+  const hash = rows[0]?.password_hash;
+  return hash && await bcrypt.compare(password, hash) ? hash : null;
+}
+
 export async function changePassword(req, res) {
   const user = req.enhancementAuth.user;
   const currentPassword = String(req.body?.currentPassword || "");
@@ -247,8 +256,8 @@ export async function changePassword(req, res) {
   }
 
   try {
-    const passwordMatches = await bcrypt.compare(currentPassword, user.password_hash);
-    if (!passwordMatches) {
+    const verifiedHash = await verifyCurrentPassword(user.id, currentPassword);
+    if (!verifiedHash) {
       await writeAccessLog({
         userId: user.id,
         eventType: "password_change_rejected",
@@ -261,14 +270,22 @@ export async function changePassword(req, res) {
 
     const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
     const pool = getPool();
-    await pool.query(
-      `update users set password_hash = $2, must_reset_password = false where id = $1`,
-      [user.id, passwordHash]
+    // Une seule opération atomique, même si le mot de passe change entre-temps.
+    const changed = await pool.query(
+      `with updated as (
+         update users set password_hash = $2, must_reset_password = false
+         where id = $1 and password_hash = $3 and status = 'active'
+         returning id
+       ), revoked as (
+         update user_sessions set revoked_at = now()
+         where user_id in (select id from updated) and revoked_at is null and id <> $4
+       )
+       select id from updated`,
+      [user.id, passwordHash, verifiedHash, req.auth.sessionId]
     );
-    await pool.query(
-      `update user_sessions set revoked_at = now() where user_id = $1 and revoked_at is null and id <> $2`,
-      [user.id, user.session_id]
-    );
+    if (!changed.rowCount) {
+      return res.status(409).json({ error: "Compte modifié, veuillez réessayer." });
+    }
 
     await writeAccessLog({
       userId: user.id,
@@ -305,8 +322,8 @@ export async function requestEmailChange(req, res) {
   }
 
   try {
-    const passwordMatches = await bcrypt.compare(currentPassword, user.password_hash);
-    if (!passwordMatches) {
+    const verifiedHash = await verifyCurrentPassword(user.id, currentPassword);
+    if (!verifiedHash) {
       await writeAccessLog({
         userId: user.id,
         eventType: "email_change_rejected",
@@ -320,7 +337,7 @@ export async function requestEmailChange(req, res) {
     const pool = getPool();
     const existing = await pool.query(`select id from users where climbcrew_normalize_email(email) = climbcrew_normalize_email($1) limit 1`, [newEmail]);
     if (existing.rowCount) {
-      return res.status(409).json({ error: "Un compte existe déjà avec cette adresse" });
+      return res.status(409).json({ error: "Cette adresse e-mail est indisponible" });
     }
 
     const participantConflict = await pool.query(
@@ -331,10 +348,10 @@ export async function requestEmailChange(req, res) {
           and ($2::bigint is null or id <> $2::bigint)
         limit 1
       `,
-      [newEmail, user.participant_id || null]
+      [newEmail, user.participantId ?? null]
     );
     if (participantConflict.rowCount) {
-      return res.status(409).json({ error: "Un autre profil grimpeur utilise déjà cette adresse e-mail" });
+      return res.status(409).json({ error: "Cette adresse e-mail est indisponible" });
     }
 
     const rawToken = crypto.randomBytes(24).toString("hex");
@@ -343,6 +360,14 @@ export async function requestEmailChange(req, res) {
     const client = await pool.connect();
     try {
       await client.query("begin");
+      const account = await client.query(
+        "select id from users where id = $1 and password_hash = $2 and status = 'active' for update",
+        [user.id, verifiedHash]
+      );
+      if (!account.rowCount) {
+        await client.query("rollback");
+        return res.status(409).json({ error: "Compte modifié, veuillez réessayer." });
+      }
       await client.query(
         `update email_change_tokens set used_at = now() where user_id = $1 and used_at is null`,
         [user.id]
