@@ -131,6 +131,9 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
   });
 
   app.get("/chat/messages/:id/attachment", requireAuth, async (req, res) => {
+    if (!participantIdFromRequest(req)) {
+      return res.status(403).json({ error: "Compte non relié à un grimpeur." });
+    }
     try {
       const { rows } = await pool.query(
         `select attachment_name, attachment_content
