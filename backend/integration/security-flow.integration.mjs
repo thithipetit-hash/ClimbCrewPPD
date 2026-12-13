@@ -17,7 +17,8 @@ const server = spawn(
   ["--import", "./deployment-bootstrap.js", "server.js"],
   {
     cwd: process.cwd(),
-    env: process.env,
+    // Les scénarios cumulés dépassent 30 écritures en une minute depuis le même client de test.
+    env: { ...process.env, PRE_BODY_RATE_LIMIT_PER_MINUTE: "60" },
     stdio: "inherit",
   },
 );
