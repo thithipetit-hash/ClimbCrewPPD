@@ -56,3 +56,10 @@ test("participantIds reste explicite tandis que l'effectif inclut seulement le r
   assert.deepEqual(getSessionAttendanceIds(encadree), ["p1","e1"]);
   assert.deepEqual(getSessionAttendanceIds(libre), ["p1","r1"]);
 });
+
+test("les inscriptions ignorent les identifiants absents et dédupliquent les identifiants numériques", () => {
+  const session = { ...sessions[0], participantIds: [null, undefined, "", 0, 1, "1"] };
+  assert.deepEqual(getSessionParticipantIds(session), ["0", "1"]);
+  assert.deepEqual(getSessionAttendanceIds(session), ["0", "1", "e1"]);
+  assert.deepEqual(getSessionParticipantIds({ participantIds: "p1" }), []);
+});

@@ -35,8 +35,18 @@ export function normalizeSessionRoles(session) {
   };
 }
 
+function normalizedParticipantIds(session) {
+  if (!Array.isArray(session?.participantIds)) return [];
+  return session.participantIds.map(normalizeSessionPersonId).filter(Boolean);
+}
+
+// Les inscriptions explicites du planning excluent les rôles ajoutés à l’effectif.
+export function getSessionParticipantIds(session) {
+  return [...new Set(normalizedParticipantIds(session))];
+}
+
 export function getSessionAttendanceIds(session) {
-  const participantIds = (session?.participantIds || []).map(String);
+  const participantIds = normalizedParticipantIds(session);
   const role = getSessionSupervisorRole(session?.status);
   const supervisorId = role === "encadrant"
     ? normalizeSessionPersonId(session?.encadrantId ?? session?.encadrant_id)

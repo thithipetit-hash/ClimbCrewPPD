@@ -13,7 +13,7 @@ Le répertoire est monté dans le conteneur backend sous `/backups`. Les dumps n
 
 - Une sauvegarde est créée chaque jour à **03:00**, fuseau `Europe/Paris`.
 - Si le backend redémarre après 03:00 et que la sauvegarde du jour manque, elle est créée au redémarrage.
-- La sauvegarde du **lundi** est envoyée à `cristal.climbcrew@gmail.com`.
+- La sauvegarde du **lundi** est envoyée à `sauvegardes@example.invalid`.
 - En cas d'échec SMTP le lundi, le service retente l'envoi au plus une fois par heure.
 - La rétention locale par défaut est de **35 jours**.
 
@@ -21,7 +21,7 @@ Variables :
 
 - `BACKUP_TIMEZONE=Europe/Paris`
 - `BACKUP_HOUR=3`
-- `BACKUP_RECIPIENT=cristal.climbcrew@gmail.com`
+- `BACKUP_RECIPIENT=sauvegardes@example.invalid`
 - `BACKUP_RETENTION_DAYS=35`
 - `BACKUP_UPLOAD_MAX_BYTES=52428800`
 
@@ -54,4 +54,4 @@ L'interface impose deux confirmations, dont la saisie exacte de `RESTAURER`.
 
 ## Remarque sur les e-mails
 
-Une sauvegarde PostgreSQL contient des données personnelles de l'application ainsi que les hachages de mots de passe. La boîte `cristal.climbcrew@gmail.com` doit donc être protégée par un mot de passe fort et l'authentification multifacteur.
+Une sauvegarde PostgreSQL contient des données personnelles de l'application ainsi que les hachages de mots de passe. La boîte `sauvegardes@example.invalid` doit donc être protégée par un mot de passe fort et l'authentification multifacteur.
