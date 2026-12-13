@@ -67,6 +67,7 @@ export function createRuntimeConfig(env = process.env) {
 export function createDatabasePool(config) {
   return new Pool({
     connectionString: config.databaseUrl,
+    connectionTimeoutMillis: 5000,
     ssl: config.pgSsl
       ? { rejectUnauthorized: config.pgSslRejectUnauthorized }
       : false,
