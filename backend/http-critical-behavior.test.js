@@ -136,7 +136,9 @@ test("HTTP séance : une séance libre refuse un passeport non éligible", async
 test("HTTP réalisations : POST, PUT et DELETE appliquent l'identité authentifiée", async () => {
   const calls = [];
   const pool = {
+    async connect() { return { query: this.query.bind(this), release() {} }; },
     async query(sql, params = []) {
+      if (["begin isolation level serializable", "commit", "rollback"].includes(sql)) return { rows: [], rowCount: 0 };
       const normalized = String(sql).replace(/\s+/g, " ").trim().toLowerCase();
       calls.push({ sql: normalized, params });
       if (normalized.startsWith("delete from realisations")) {
