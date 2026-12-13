@@ -10,6 +10,7 @@ import {
   VIDEO_UPLOAD_CHUNK_MAX_BYTES,
   VIDEO_UPLOAD_ID_PATTERN,
   assertVideoChunkBody,
+  assertVideoContent,
   cleanupExpiredVideoChunks,
   decodeVideoFileName,
   readVideoChunkRequest,
@@ -82,6 +83,7 @@ async function persistRealisationVideo({
   ipAddress,
   userAgent,
 }) {
+  assertVideoContent(content, mimeType);
   const realisationResult = await client.query(
     `
       select voie_id, video_urls
