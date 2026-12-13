@@ -62,7 +62,7 @@ if [ "$CANDIDATE_STARTED" = true ]; then
 
   # La nouvelle pile a pu exécuter des migrations : on remet la base exactement
   # dans l'état du dump créé avant la bascule puis on reconstruit l'ancien SHA.
-  docker compose --env-file .env.production -f docker-compose.prod.yml stop frontend backend || true
+  docker compose --env-file .env.production -f docker-compose.prod.yml stop frontend backend
   docker compose --env-file .env.production -f docker-compose.prod.yml up -d db
 
   DB_READY=false
@@ -77,6 +77,14 @@ if [ "$CANDIDATE_STARTED" = true ]; then
     echo "ERROR: PostgreSQL indisponible pendant le rollback." >&2
     exit 1
   }
+
+  # Preserve the candidate database before any destructive recovery.
+  umask 077
+  RESCUE_FILE="${BACKUP_FILE%.dump}.before-rollback-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  docker exec climbcrew-db sh -lc 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$RESCUE_FILE"
+  test -s "$RESCUE_FILE"
+  docker exec -i climbcrew-db pg_restore --list < "$RESCUE_FILE" >/dev/null
+  echo "Candidate database preserved: $RESCUE_FILE"
 
   docker exec -i climbcrew-db pg_restore --list < "$BACKUP_FILE" >/dev/null
   docker exec climbcrew-db sh -lc '
