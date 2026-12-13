@@ -3,7 +3,6 @@ import { spawn } from "node:child_process";
 import bcrypt from "bcryptjs";
 import pg from "pg";
 import { purgeExpiredSecurityData } from "../admin-users/security-retention-service.js";
-import { hashToken } from "../admin-users/security.js";
 
 const { Pool } = pg;
 const PORT = Number(process.env.PORT || 3100);
@@ -630,6 +629,36 @@ async function run() {
   const staleParticipantAfter = await pool.query(`select id from participants where id=$1`, [staleParticipant.rows[0].id]);
   assert.equal(staleUserAfter.rowCount, 0);
   assert.equal(staleParticipantAfter.rowCount, 0);
+  const secondSession = await login(memberEmail, memberPassword);
+  const postAccount = (path, body) => jsonRequest(path, {
+    method: "POST", cookies: member.cookies, csrf: member.csrf, body,
+  });
+  const newPassword = "Updated_Integration2!";
+  const changePassword = currentPassword =>
+    postAccount("/auth/change-password", { currentPassword, newPassword });
+  const changeEmail = (currentPassword, newEmail) =>
+    postAccount("/auth/change-email/request", { currentPassword, newEmail });
+
+  assert.equal((await changePassword("incorrect")).response.status, 401);
+  assert.equal((await changePassword(memberPassword)).response.status, 200);
+  const current = await jsonRequest("/auth/me", { cookies: member.cookies });
+  assert.equal(current.response.status, 200);
+  assert.doesNotMatch(JSON.stringify(current.payload), /password_hash|passwordHash|\$2[aby]\$/);
+  assert.equal((await jsonRequest("/auth/me", { cookies: secondSession.cookies })).response.status, 401);
+  const oldLogin = await jsonRequest("/auth/login", {
+    method: "POST", body: { email: memberEmail, password: memberPassword },
+  });
+  assert.equal(oldLogin.response.status, 401);
+  await login(memberEmail, newPassword);
+
+  const newEmail = `new-${memberEmail}`;
+  assert.equal((await changeEmail(memberPassword, newEmail)).response.status, 401);
+  assert.equal((await changeEmail(newPassword, adminEmail)).response.status, 409);
+  const requested = await changeEmail(newPassword, newEmail);
+  assert.equal(requested.response.status, 200);
+  assert.equal(requested.payload.pendingEmail, newEmail);
+  const pending = await pool.query("select pending_email from users where email = $1", [memberEmail]);
+  assert.equal(pending.rows[0].pending_email, newEmail);
 
   console.log("Intégration sécurité ClimbCrew : OK");
 }
