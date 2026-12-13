@@ -100,7 +100,11 @@ export function validateStoredVideoChunks(rows, {
       && Number(row.total_parts) === totalParts
       && Number(row.total_bytes) === totalBytes;
     if (!consistent) throw httpError(409, "Les blocs de la vidéo ne sont pas cohérents.");
-    receivedBytes += Number(row.content_bytes || 0);
+    const chunkBytes = Number(row.content_bytes);
+    if (!Number.isInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > VIDEO_UPLOAD_CHUNK_MAX_BYTES) {
+      throw httpError(409, "Taille de bloc vidéo invalide.");
+    }
+    receivedBytes += chunkBytes;
   });
 
   if (expectedRouteId !== null && String(first.route_id) !== String(expectedRouteId)) {
