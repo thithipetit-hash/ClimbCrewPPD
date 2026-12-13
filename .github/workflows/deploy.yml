@@ -250,6 +250,7 @@ jobs:
           set -euo pipefail
           docker inspect climbcrew-db >/dev/null 2>&1 || { echo "ERROR: conteneur PostgreSQL PPD absent"; exit 1; }
           docker ps --format '{{.Names}}' | grep -qx 'climbcrew-db' || { echo "ERROR: PostgreSQL PPD arrêté"; exit 1; }
+          umask 077
           BACKUP_DIR="$DEPLOY_ROOT/backups/predeploy"
           mkdir -p "$BACKUP_DIR"
           STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
