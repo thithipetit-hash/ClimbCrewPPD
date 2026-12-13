@@ -7,10 +7,16 @@ export function installDatabaseMaintenanceRoutes(app, {
   pool,
   firstAdminEmail,
 }) {
-  app.get("/setup-db", requireSetupAccess, async (_req, res) => {
+  app.get("/setup-db", requireSetupAccess, (_req, res) => {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ error: "Utilisez POST pour appliquer les migrations." });
+  });
+
+  app.post("/setup-db", requireSetupAccess, async (req, res) => {
     try {
       const migrations = await runMigrations();
       await ensureDefaultAdmin();
+      console.info(JSON.stringify({ event: "database_setup", success: true, requestId: req.requestId || null }));
       res.json({
         ok: true,
         message: "Migrations appliquées. Si aucun admin n'existait, le compte FIRST_ADMIN_EMAIL a été créé uniquement si les variables FIRST_ADMIN_EMAIL et FIRST_ADMIN_PASSWORD sont configurées.",
@@ -18,6 +24,7 @@ export function installDatabaseMaintenanceRoutes(app, {
         firstAdminEmailConfigured: Boolean(firstAdminEmail),
       });
     } catch (error) {
+      console.error(JSON.stringify({ event: "database_setup", success: false, requestId: req.requestId || null }));
       res.status(500).json({ ok: false, error: String(error) });
     }
   });

@@ -48,7 +48,9 @@ function jsonRequest(method, body, role = "member") {
 test("une réalisation refuse une vidéo qui n'appartient pas à sa voie", async () => {
   const calls = [];
   const pool = {
+    async connect() { return { query: this.query.bind(this), release() {} }; },
     async query(sql, params = []) {
+      if (["begin isolation level serializable", "commit", "rollback"].includes(sql)) return { rows: [], rowCount: 0 };
       const normalized = String(sql).replace(/\s+/g, " ").trim().toLowerCase();
       calls.push({ sql: normalized, params });
 
@@ -99,7 +101,9 @@ test("une réalisation accepte au maximum trois vidéos appartenant à sa voie",
   const allowed = [1, 2, 3].map((id) => `/routes/route-1/videos/${id}`);
   let insertedVideoUrls = null;
   const pool = {
+    async connect() { return { query: this.query.bind(this), release() {} }; },
     async query(sql, params = []) {
+      if (["begin isolation level serializable", "commit", "rollback"].includes(sql)) return { rows: [], rowCount: 0 };
       const normalized = String(sql).replace(/\s+/g, " ").trim().toLowerCase();
       if (normalized.includes("select id, moulinette_only from routes where id = $1")) {
         return { rows: [{ id: params[0] }], rowCount: 1 };

@@ -7,6 +7,7 @@ import {
   VIDEO_UPLOAD_CHUNK_MAX_BYTES,
   VIDEO_UPLOAD_ID_PATTERN,
   assertVideoChunkBody,
+  assertVideoContent,
   cleanupExpiredVideoChunks,
   decodeVideoFileName,
   readVideoChunkRequest,
@@ -186,12 +187,17 @@ export function installRouteVideoRoutes(app, { requireAuth, requireAdmin, pool }
          from route_video_upload_chunks where participant_id=$1 and upload_id=$2 and route_id=$3 order by part_number for update`,
         [key,uploadId,req.params.id]
       );
-      const { first } = validateStoredVideoChunks(chunks.rows, { expectedRouteId: req.params.id });
+      const { first, receivedBytes } = validateStoredVideoChunks(chunks.rows, { expectedRouteId: req.params.id });
       const assembled=await client.query(
         `select string_agg(content,''::bytea order by part_number) content from route_video_upload_chunks where participant_id=$1 and upload_id=$2 and route_id=$3`,
         [key,uploadId,req.params.id]
       );
       const raw=assembled.rows[0]?.content, content=Buffer.isBuffer(raw)?raw:Buffer.from(raw||[]);
+      if (content.length !== receivedBytes) throw Object.assign(new Error("Taille vidéo incohérente."), { status: 409 });
+      assertVideoContent(content, first.mime_type);
+      const lockedRoute = await client.query("select video_urls from routes where id=$1 for update", [req.params.id]);
+      if (!lockedRoute.rowCount) throw Object.assign(new Error("Voie introuvable"), { status: 404 });
+      if ((lockedRoute.rows[0].video_urls || []).length >= 10) throw Object.assign(new Error("10 vidéos maximum par voie."), { status: 400 });
       const videoId=crypto.randomUUID(), url=`/routes/${encodeURIComponent(req.params.id)}/videos/${videoId}`;
       await client.query("insert into route_videos(id,route_id,file_name,mime_type,content) values($1,$2,$3,$4,$5)",[videoId,req.params.id,first.file_name,first.mime_type,content]);
       const updated=await client.query("update routes set video_urls=array_append(video_urls,$2),updated_at=now() where id=$1 returning *",[req.params.id,url]);
@@ -216,6 +222,7 @@ export function installRouteVideoRoutes(app, { requireAuth, requireAdmin, pool }
         if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ error: "Fichier vidéo vide." });
         if (req.body.length > LOCAL_VIDEO_MAX_BYTES) return res.status(413).json({ error: "Vidéo trop volumineuse. Maximum 50 Mo." });
 
+        assertVideoContent(req.body, mimeType);
         const routeResult = await pool.query(`select video_urls from routes where id = $1`, [req.params.id]);
         if (!routeResult.rowCount) return res.status(404).json({ error: "Voie introuvable" });
         const currentUrls = Array.isArray(routeResult.rows[0].video_urls) ? routeResult.rows[0].video_urls : [];
@@ -229,6 +236,9 @@ export function installRouteVideoRoutes(app, { requireAuth, requireAdmin, pool }
         const client = await pool.connect();
         try {
           await client.query("begin");
+          const lockedRoute = await client.query("select video_urls from routes where id=$1 for update", [req.params.id]);
+          if (!lockedRoute.rowCount) throw Object.assign(new Error("Voie introuvable"), { status: 404 });
+          if ((lockedRoute.rows[0].video_urls || []).length >= 10) throw Object.assign(new Error("10 vidéos maximum par voie."), { status: 400 });
           await client.query(
             `insert into route_videos (id, route_id, file_name, mime_type, content) values ($1,$2,$3,$4,$5)`,
             [videoId, req.params.id, fileName, mimeType, req.body],
@@ -266,7 +276,7 @@ export function installRouteVideoRoutes(app, { requireAuth, requireAdmin, pool }
         }
       } catch (error) {
         console.error("POST /routes/:id/videos", error);
-        return res.status(error.type === "entity.too.large" ? 413 : 500).json({ error: error.message || "Chargement de la vidéo impossible" });
+        return res.status(error.status || (error.type === "entity.too.large" ? 413 : 500)).json({ error: error.message || "Chargement de la vidéo impossible" });
       }
     },
   );

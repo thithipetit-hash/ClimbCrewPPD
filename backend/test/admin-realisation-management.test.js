@@ -13,7 +13,9 @@ function createFixture() {
 
   const queries = [];
   const pool = {
+    async connect() { return { query: this.query.bind(this), release() {} }; },
     async query(sql, params = []) {
+      if (["begin isolation level serializable", "commit", "rollback"].includes(sql)) return { rows: [], rowCount: 0 };
       queries.push({ sql, params });
       if (sql.includes("select id, moulinette_only from routes")) return { rowCount: 1, rows: [{ id: "v1" }] };
       if (sql.includes("select s.date")) {

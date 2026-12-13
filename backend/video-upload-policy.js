@@ -100,7 +100,11 @@ export function validateStoredVideoChunks(rows, {
       && Number(row.total_parts) === totalParts
       && Number(row.total_bytes) === totalBytes;
     if (!consistent) throw httpError(409, "Les blocs de la vidéo ne sont pas cohérents.");
-    receivedBytes += Number(row.content_bytes || 0);
+    const chunkBytes = Number(row.content_bytes);
+    if (!Number.isInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > VIDEO_UPLOAD_CHUNK_MAX_BYTES) {
+      throw httpError(409, "Taille de bloc vidéo invalide.");
+    }
+    receivedBytes += chunkBytes;
   });
 
   if (expectedRouteId !== null && String(first.route_id) !== String(expectedRouteId)) {
@@ -126,4 +130,17 @@ export async function cleanupExpiredVideoChunks(pool) {
     nextVideoChunkCleanupAt = 0;
     throw error;
   }
+}
+
+// Container signature check, not a full media decoder.
+export function assertVideoContent(content, mimeType) {
+  if (!Buffer.isBuffer(content) || !content.length) throw httpError(400, "Vidéo vide.");
+  if (content.length > LOCAL_VIDEO_MAX_BYTES) throw httpError(413, "Vidéo trop volumineuse.");
+  const box = content.toString("ascii", 4, 8);
+  const bmff = content.length >= 12 && box === "ftyp";
+  const valid = mimeType === "video/mp4" ? bmff
+    : mimeType === "video/quicktime" ? bmff || (content.length >= 8 && ["moov", "mdat", "wide", "free"].includes(box))
+    : mimeType === "video/webm" ? content.subarray(0, 4).toString("hex") === "1a45dfa3"
+    : mimeType === "video/ogg" ? content.subarray(0, 4).toString("ascii") === "OggS" : false;
+  if (!valid) throw httpError(415, "Le contenu ne correspond pas au format vidéo annoncé.");
 }

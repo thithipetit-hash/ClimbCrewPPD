@@ -268,9 +268,8 @@ export function installHttpStack(app, config, { isSafeMethod, getClientIp }) {
 
     if (!origin) return callback(null, { origin: true, credentials: true });
 
-    const requestOrigin = publicRequestOrigin(req);
     const configuredOrigins = config.corsOrigins.map(normalizeOrigin);
-    if (origin === requestOrigin || configuredOrigins.includes(origin)) {
+    if (configuredOrigins.includes(origin)) {
       return callback(null, { origin, credentials: true });
     }
 

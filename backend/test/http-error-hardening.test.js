@@ -65,11 +65,11 @@ test("les erreurs métier 4xx restent explicites", async () => {
   });
 });
 
-test("le formulaire de confirmation e-mail accepte toujours son origine publique réelle", async () => {
+test("le formulaire de confirmation e-mail accepte son origine publique explicitement configurée", async () => {
   const app = express();
   const config = testConfig();
   config.trustProxy = 1;
-  config.corsOrigins = ["https://ancienne-config.example"];
+  config.corsOrigins = ["https://pre-climbcrew.dip-tcs.com"];
   installHttpStack(app, config, {
     isSafeMethod: (method) => ["GET", "HEAD", "OPTIONS"].includes(String(method).toUpperCase()),
     getClientIp: () => "127.0.0.1",
@@ -118,7 +118,7 @@ test("une vraie origine externe reste refusée avec un statut 403", async () => 
       headers: {
         Origin: "https://malveillant.example",
         "X-Forwarded-Proto": "https",
-        "X-Forwarded-Host": "pre-climbcrew.dip-tcs.com",
+        "X-Forwarded-Host": "malveillant.example",
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: "",

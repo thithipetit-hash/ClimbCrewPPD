@@ -10,6 +10,7 @@ import {
   VIDEO_UPLOAD_CHUNK_MAX_BYTES,
   VIDEO_UPLOAD_ID_PATTERN,
   assertVideoChunkBody,
+  assertVideoContent,
   cleanupExpiredVideoChunks,
   decodeVideoFileName,
   readVideoChunkRequest,
@@ -82,6 +83,7 @@ async function persistRealisationVideo({
   ipAddress,
   userAgent,
 }) {
+  assertVideoContent(content, mimeType);
   const realisationResult = await client.query(
     `
       select voie_id, video_urls
@@ -194,6 +196,7 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
   );
 
   app.post("/realisations", requireAuth, async (req, res) => {
+    let client;
     try {
       const isAdmin = req.auth?.user?.role === "admin";
       const participantId = isAdmin
@@ -206,10 +209,12 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
       });
       realisation.participantId = String(participantId);
       realisation.videoUrls = normalizeVideoUrls(req.body?.videoUrls) || [];
-      await assertRealisationIntegrity({ pool, realisation, participantId });
-      await assertVideoUrlsBelongToRoute(pool, realisation.voieId, realisation.videoUrls);
+      client = await pool.connect();
+      await client.query("begin isolation level serializable");
+      await assertRealisationIntegrity({ pool: client, realisation, participantId });
+      await assertVideoUrlsBelongToRoute(client, realisation.voieId, realisation.videoUrls);
 
-      await pool.query(
+      await client.query(
         `
           insert into realisations (
             id, participant_id, session_id, voie_id, date_realisation, style_realisation,
@@ -224,6 +229,9 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
           JSON.stringify(realisation.videoUrls),
         ],
       );
+      await client.query("commit");
+      client.release();
+      client = null;
       try {
         const info = await pool.query(
           `select p.prenom, p.nom, r.nom_voie, r.numero_corde, r.couleur_prises, r.nom_ouvreur, r.cotation_reference, r.cotation_ajustee
@@ -259,7 +267,11 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
       }
       res.json(realisation);
     } catch (error) {
+      if (client) await client.query("rollback").catch(() => {});
+      if (error.code === "40001" || error.code === "40P01") return res.status(409).json({ error: "Modification concurrente. Réessayez." });
       res.status(error.status || 500).json({ error: error.message || String(error), fields: error.fields || undefined });
+    } finally {
+      client?.release();
     }
   });
 
@@ -558,6 +570,7 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
   });
 
   app.put("/realisations/:id", requireAuth, async (req, res) => {
+    let client;
     try {
       const participantId = req.auth?.user?.participantId;
       const isAdmin = req.auth?.user?.role === "admin";
@@ -565,33 +578,36 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
       const patch = validateRealisationPayload(req.body || {}, { partial: true });
       delete patch.participantId;
 
-      const currentResult = await pool.query(
+      client = await pool.connect();
+      await client.query("begin isolation level serializable");
+      const currentResult = await client.query(
         `
           select participant_id, session_id, voie_id, date_realisation, style_realisation, mode_realisation, chute, assureur_id, video_urls
           from realisations
           where id = $1 and ($2::boolean or participant_id::text = $3)
-          limit 1
+          limit 1 for update
         `,
         [req.params.id, isAdmin, String(participantId || "")],
       );
       if (currentResult.rowCount === 0) {
+        await client.query("rollback");
         return res.status(403).json({ error: "Cette réalisation ne vous appartient pas" });
       }
 
       const current = currentResult.rows[0];
       const ownerParticipantId = String(current.participant_id);
       const candidate = rowToIntegrityCandidate(current, patch, ownerParticipantId);
-      await assertRealisationIntegrity({ pool, realisation: candidate, participantId: ownerParticipantId });
+      await assertRealisationIntegrity({ pool: client, realisation: candidate, participantId: ownerParticipantId });
 
       let videoUrlsForUpdate = null;
       if (req.body?.videoUrls !== undefined) {
         videoUrlsForUpdate = normalizeVideoUrls(req.body.videoUrls);
-        await assertVideoUrlsBelongToRoute(pool, candidate.voieId, videoUrlsForUpdate);
+        await assertVideoUrlsBelongToRoute(client, candidate.voieId, videoUrlsForUpdate);
       } else if (patch.voieId !== undefined && String(patch.voieId) !== String(current.voie_id)) {
         videoUrlsForUpdate = [];
       }
 
-      const result = await pool.query(
+      const result = await client.query(
         `
           update realisations
           set
@@ -618,10 +634,18 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
           ownerParticipantId,
         ],
       );
-      if (result.rowCount === 0) return res.status(403).json({ error: "Cette réalisation ne vous appartient pas" });
+      if (result.rowCount === 0) {
+        await client.query("rollback");
+        return res.status(403).json({ error: "Cette réalisation ne vous appartient pas" });
+      }
+      await client.query("commit");
       res.json({ ok: true, videoUrls: videoUrlsForUpdate });
     } catch (error) {
+      if (client) await client.query("rollback").catch(() => {});
+      if (error.code === "40001" || error.code === "40P01") return res.status(409).json({ error: "Modification concurrente. Réessayez." });
       res.status(error.status || 500).json({ error: error.message || String(error), fields: error.fields || undefined });
+    } finally {
+      client?.release();
     }
   });
 
