@@ -5,9 +5,9 @@ import { createCameraTracker } from "./video-camera-motion.js";
 import { createMotionTracker } from "./video-motion-tracking.js";
 import { createContactTracker } from "./video-contact-tracking.js";
 
-const MEDIAPIPE_MODULE_URL = "/mediapipe-runtime/vision_bundle.mjs";
-const MEDIAPIPE_WASM_URL = "/mediapipe-runtime/wasm";
-const POSE_MODEL_URL = "/mediapipe-runtime/models/pose_landmarker_lite.task";
+const MEDIAPIPE_MODULE_URL = "/mediapipe-local/vision_bundle.mjs";
+const MEDIAPIPE_WASM_URL = "/mediapipe-local/wasm";
+const POSE_MODEL_URL = "/mediapipe-local/models/pose_landmarker_lite.task";
 const MAX_ANALYSIS_SECONDS = 8 * 60;
 const MAX_TRAJECTORY_POINTS = 240;
 

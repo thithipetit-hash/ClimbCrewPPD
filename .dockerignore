@@ -28,3 +28,4 @@ backend/test/
 backend/**/*.test.js
 shared/**/*.test.js
 backend/tools/
+frontend/public/mediapipe-local/
