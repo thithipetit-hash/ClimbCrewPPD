@@ -41,6 +41,6 @@ export function createSecurityConfig(env = process.env) {
     sessionDurationMs: 1000 * 60 * 60 * 24 * sessionDurationDays,
     resetTokenDurationMs: 1000 * 60 * resetTokenDurationMinutes,
     cookieSameSite,
-    secureCookies: envBoolean(env.SECURE_COOKIES, isProduction),
+    secureCookies: isProduction || envBoolean(env.SECURE_COOKIES, false),
   };
 }
