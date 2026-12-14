@@ -13,14 +13,23 @@ export function removePendingRealisation(storage, accountId, id) {
 }
 export async function saveOfflineCapableRealisation({ storage, accountId, realisation, request, online, uuid = () => crypto.randomUUID() }) {
   const payload = { ...realisation, id: `realisation-offline-${uuid()}`, offlineAccountId: String(accountId) };
+  storePendingRealisation(storage, accountId, payload);
   if (online) {
     try {
-      return { saved: await request("/realisations", { method: "POST", body: JSON.stringify(payload) }) };
+      const saved = await request("/realisations", { method: "POST", body: JSON.stringify(payload) });
+      removePendingRealisation(storage, accountId, payload.id);
+      return { saved };
     } catch (error) {
-      if (!error.isNetworkError) throw error;
+      if (!error.isNetworkError) {
+        // A definitive validation refusal leaves the original form available for correction.
+        if (error.status === 400 || error.status === 422) {
+          removePendingRealisation(storage, accountId, payload.id);
+          throw error;
+        }
+        // Other failures may occur after the server has committed the request.
+      }
     }
   }
-  storePendingRealisation(storage, accountId, payload);
   return { pending: true };
 }
 export async function synchronizePendingRealisations({ storage, accountId, request, isActive, onSaved }) {
