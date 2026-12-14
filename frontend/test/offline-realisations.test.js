@@ -1,3 +1,4 @@
+import { apiFetch } from "../src/lib/api.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pendingRealisations, saveOfflineCapableRealisation, synchronizePendingRealisations } from "../src/lib/offline-realisations.js";
@@ -26,3 +27,30 @@ test("network failure queues, HTTP validation failure does not", async () => {
   await saveOfflineCapableRealisation({ ...args, request: async () => { throw Object.assign(Error("network"), { isNetworkError: true }); } });
   assert.equal(local.length, 1);
 });
+
+for (const status of [400, 422, 401, 403, 429, 503]) {
+  test(`replay after HTTP ${status} retains rejected items and continues only for validation errors`, async (t) => {
+    const local = storage();
+    const args = { storage: local, accountId: "a" };
+    for (const id of ["first", "second"]) {
+      await saveOfflineCapableRealisation({ ...args, realisation: {}, online: false, uuid: () => id });
+    }
+    const [first, second] = pendingRealisations(local, "a");
+    const sent = [];
+    const saved = [];
+    globalThis.document = { cookie: "" };
+    t.after(() => { delete globalThis.document; });
+    t.mock.method(globalThis, "fetch", async (_, options) => {
+      const payload = JSON.parse(options.body);
+      sent.push(payload.id);
+      return payload.id === first.id ? Response.json({ error: "Refus" }, { status }) : Response.json(payload);
+    });
+    await assert.rejects(synchronizePendingRealisations({
+      ...args, request: apiFetch, isActive: () => true, onSaved: (item) => saved.push(item),
+    }), { status });
+    const canContinue = status === 400 || status === 422;
+    assert.deepEqual(sent, canContinue ? [first.id, second.id] : [first.id]);
+    assert.deepEqual(saved, canContinue ? [second] : []);
+    assert.deepEqual(pendingRealisations(local, "a"), canContinue ? [first] : [first, second]);
+  });
+}
