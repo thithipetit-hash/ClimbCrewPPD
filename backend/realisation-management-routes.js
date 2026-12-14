@@ -225,30 +225,33 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
       if (offlineReplay && (String(offlineAccountId) !== String(req.auth?.user?.id) || String(payload.participantId) !== String(participantId))) {
         return res.status(403).json({ error: "Compte de synchronisation différent." });
       }
-      const realisation = validateRealisationPayload({
-        ...payload,
-        participantId: String(participantId),
-      });
-      realisation.participantId = String(participantId);
-      realisation.videoUrls = normalizeVideoUrls(req.body?.videoUrls) || [];
-      client = await pool.connect();
-      await client.query("begin isolation level serializable");
       if (offlineReplay) {
-        if (!/^realisation-offline-[0-9a-f-]{36}$/i.test(realisation.id)) {
-          await client.query("rollback");
+        if (!/^realisation-offline-[0-9a-f-]{36}$/i.test(String(payload.id || ""))) {
           return res.status(400).json({ error: "Identifiant de synchronisation invalide." });
         }
+        client = await pool.connect();
+        await client.query("begin isolation level serializable");
         const existing = await client.query(
           `select ${REALISATION_RESPONSE_COLUMNS}
            from realisations
            where id = $1`,
-          [realisation.id],
+          [payload.id],
         );
         if (existing.rowCount) {
           await client.query("rollback");
           if (String(existing.rows[0].participantId) !== String(participantId)) return res.status(409).json({ error: "Identifiant déjà utilisé." });
           return res.json(existing.rows[0]);
         }
+      }
+      const realisation = validateRealisationPayload({
+        ...payload,
+        participantId: String(participantId),
+      });
+      realisation.participantId = String(participantId);
+      realisation.videoUrls = normalizeVideoUrls(req.body?.videoUrls) || [];
+      if (!client) {
+        client = await pool.connect();
+        await client.query("begin isolation level serializable");
       }
       await assertRealisationIntegrity({ pool: client, realisation, participantId });
       await assertVideoUrlsBelongToRoute(client, realisation.voieId, realisation.videoUrls);
