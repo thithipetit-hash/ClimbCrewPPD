@@ -2,6 +2,7 @@ import { getRealisationModeWeight } from "./realisation-mode.js";
 
 /** Ignore les réalisations antérieures au dernier reset personnel du CPR. */
 export function filterCprRealisations(realisations, resetAt = null) {
+  if (!Array.isArray(realisations)) return [];
   if (!resetAt) return realisations;
   const resetTime = new Date(resetAt).getTime();
   if (!Number.isFinite(resetTime)) return realisations;

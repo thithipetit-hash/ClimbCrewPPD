@@ -3,6 +3,7 @@ import test from "node:test";
 import { formatPassportLabel } from "./passports.js";
 import { getDefaultSessionStatus } from "./session-default-status.js";
 import { getSessionAttendanceIds } from "./session-rules.js";
+import { filterCprRealisations, calculateCpr } from "./cpr.js";
 import { getCookie } from "../backend/security/runtime-helpers.js";
 
 test("passport: unknown and inherited keys remain text", () => {
@@ -26,6 +27,15 @@ test("attendance: preserve order, deduplicate and add only matching supervisor",
   assert.deepEqual(getSessionAttendanceIds({status:"encadree",participantIds:[2,1,2,null],encadrant_id:3,referentId:"r"}), ["2","1","3"]);
   assert.deepEqual(getSessionAttendanceIds({status:"libre",participantIds:["r","p"],referentId:"r",encadrantId:"e"}), ["r","p"]);
   assert.deepEqual(getSessionAttendanceIds(null), []);
+});
+
+test("CPR: absent realisations yield an empty result", () => {
+  for (const realisations of [null, undefined, {}]) {
+    assert.deepEqual(filterCprRealisations(realisations), []);
+    assert.deepEqual(calculateCpr({realisations,routesById:{},grades:["4a"],isSuccessful:()=>true}), {currentGrade:null,averageIndex:null,timeline:[]});
+  }
+  const valid = [];
+  assert.equal(filterCprRealisations(valid), valid);
 });
 
 test("cookies: unknown names must not resolve inherited properties", () => {
