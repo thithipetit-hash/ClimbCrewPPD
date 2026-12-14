@@ -1,3 +1,5 @@
+import { chatAttachmentType, participantIdFromRequest, decodeHeader, canFallbackChatReplyQuery, publicMessageRow } from "./chat-message-helpers.js";
+export { canFallbackChatReplyQuery } from "./chat-message-helpers.js";
 import express from "express";
 import {
   validateChatMessage,
@@ -9,16 +11,6 @@ import {
 import { addRealisationKudo, removeRealisationKudo } from "./realisation-kudo-service.js";
 
 const CHAT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
-// Même contrôle à la lecture pour les fichiers enregistrés avant cette règle.
-function chatAttachmentType(bytes) {
-  if (bytes.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return "image/png";
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-  const header = bytes.toString("latin1", 0, 12);
-  if (/^GIF8[79]a/.test(header)) return "image/gif";
-  if (header.startsWith("RIFF") && header.slice(8) === "WEBP") return "image/webp";
-  return "application/octet-stream";
-}
-
 const KUDO_REACTION = "👍";
 const CHAT_REACTIONS_SQL = `coalesce((
   select json_agg(
@@ -50,43 +42,6 @@ function isRealisationKudoMessage(message, reaction) {
     && message?.kind === "system"
     && message?.eventType === "realisation"
     && Boolean(message?.eventRef);
-}
-
-function participantIdFromRequest(req) {
-  return req.auth?.user?.participantId || req.enhancementAuth?.user?.participantId || null;
-}
-
-function decodeHeader(value, fallback = "", maxLength = 240) {
-  try {
-    return decodeURIComponent(String(value || fallback)).replace(/[\r\n]/g, "").slice(0, maxLength);
-  } catch {
-    return fallback;
-  }
-}
-
-export function canFallbackChatReplyQuery(error) {
-  return error?.code === "42703" && /reply_to_id/i.test(String(error?.message || ""));
-}
-
-function publicMessageRow(row) {
-  return {
-    id: row.id,
-    participantId: row.participantId,
-    message: row.message,
-    createdAt: row.createdAt,
-    attachmentName: row.attachmentName || null,
-    attachmentMimeType: row.attachmentMimeType || null,
-    attachmentSize: row.attachmentSize == null ? null : Number(row.attachmentSize),
-    attachmentUrl: row.attachmentName ? `/chat/messages/${row.id}/attachment` : null,
-    kind: row.kind || "user",
-    eventType: row.eventType || null,
-    reactions: row.reactions || [],
-    editedAt: row.editedAt || null,
-    pinned: Boolean(row.pinned),
-    poll: row.poll || null,
-    eventRef: row.eventRef || null,
-    replyTo: row.replyTo || null,
-  };
 }
 
 export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {

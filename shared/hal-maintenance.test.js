@@ -19,6 +19,8 @@ import * as halVideoGeometry from "../frontend/src/lib/video-pose-geometry.js";
 import * as halVideo from "../frontend/src/lib/mediapipe-video-analysis.js";
 import * as halBackup from "../backend/backup-service.js";
 import * as halBackupNames from "../backend/backup-filenames.js";
+import * as halChat from "../backend/chat-routes.js";
+import * as halChatHelpers from "../backend/chat-message-helpers.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -133,4 +135,12 @@ test("backup filename facade preserves safe names", () => {
   assert.equal(halBackup.isSafeBackupFilename,halBackupNames.isSafeBackupFilename);
   assert.equal(halBackupNames.isSafeBackupFilename("../outside.dump"),false);
   assert.equal(halBackupNames.safeReason("MANUAL Test"),"manual-test");
+});
+
+test("chat helpers preserve attachment and reply contracts", () => {
+  assert.equal(halChat.canFallbackChatReplyQuery,halChatHelpers.canFallbackChatReplyQuery);
+  assert.equal(halChatHelpers.chatAttachmentType(Buffer.from("<svg/>")),"application/octet-stream");
+  assert.equal(halChatHelpers.chatAttachmentType(Buffer.from("89504e470d0a1a0a","hex")),"image/png");
+  assert.equal(halChatHelpers.decodeHeader("a%0Ab%0D"),"ab");
+  assert.equal(halChatHelpers.publicMessageRow({id:42,attachmentName:"test.png"}).attachmentUrl,"/chat/messages/42/attachment");
 });
