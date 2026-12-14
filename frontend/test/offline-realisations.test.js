@@ -77,3 +77,24 @@ test("ambiguous server failure preserves the same identifier for retry", async (
   assert.equal(result.pending, true);
   assert.equal(pendingRealisations(local, "a")[0].id, "realisation-offline-test");
 });
+
+test("a corrupted queue entry does not block replay of valid realisations", async () => {
+  const local = storage();
+  local.setItem("climbcrew:offline-realisation:a:corrupted", "{truncated");
+  await saveOfflineCapableRealisation({
+    storage: local, accountId: "a", realisation: {}, online: false, uuid: () => "valid",
+  });
+  const saved = [];
+
+  await assert.rejects(synchronizePendingRealisations({
+    storage: local,
+    accountId: "a",
+    request: async (_, options) => JSON.parse(options.body),
+    isActive: () => true,
+    onSaved: (realisation) => saved.push(realisation),
+  }), /illisibles/);
+
+  assert.deepEqual(saved.map((realisation) => realisation.id), ["realisation-offline-valid"]);
+  assert.equal(local.length, 1);
+  assert.equal(local.getItem("climbcrew:offline-realisation:a:corrupted"), "{truncated");
+});
