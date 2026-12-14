@@ -9,6 +9,14 @@ export default function Competences() {
   const [zoomPercent, setZoomPercent] = React.useState(100);
   const imageDialogRef = React.useRef(null);
 
+  // Le premier enregistrement télécharge les documents FFME pour la consultation hors ligne.
+  React.useEffect(() => {
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/competences-sw.js").catch((error) => {
+      console.warn("Mode autonome non disponible :", error);
+    });
+  }, []);
+
   React.useEffect(() => {
     const dialog = imageDialogRef.current;
     if (!dialog) return;
