@@ -142,6 +142,11 @@ export async function updateParticipantWithAdminRight(req, res) {
             avatar_id = $14,
             crest_id = $15,
             profile_public = $16,
+            physical_profile_public = case
+              when profile_public and $16::boolean
+                and annee_naissance < extract(year from current_date) - 18
+                and $17::integer < extract(year from current_date) - 18
+              then physical_profile_public else false end,
             annee_naissance = $17
         where id = $1
         returning id, nom, prenom, email, login_email, passport, passport_decouverte, passeport_ffme, sexe, cotisation, cotisation_precedente, ffme,
