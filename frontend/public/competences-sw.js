@@ -65,7 +65,9 @@ self.addEventListener("fetch", (event) => {
   if (path.startsWith("/api/") || path === "/deployment-version.json" || path.startsWith("/media/")) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(async () => {
+    // Le cache HTTP peut masquer la coupure réseau et empêcher la bascule autonome.
+    const options = path === OFFLINE_PATH ? { cache: "no-store" } : undefined;
+    event.respondWith(fetch(request, options).catch(async () => {
       const cache = await caches.open(CACHE_NAME);
       // Une navigation directe vers un PDF doit conserver le type du document.
       if (path.startsWith("/assets/competences-ffme/") && path.endsWith(".pdf")) {
