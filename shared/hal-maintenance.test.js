@@ -15,6 +15,8 @@ import * as halDomainStats from "../frontend/src/lib/domain-statistics.js";
 import * as halDomainFormat from "../frontend/src/lib/domain-format.js";
 import * as halValidation from "../backend/validation.js";
 import * as halValidationPrimitives from "../backend/validation-primitives.js";
+import * as halVideoGeometry from "../frontend/src/lib/video-pose-geometry.js";
+import * as halVideo from "../frontend/src/lib/mediapipe-video-analysis.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -114,4 +116,12 @@ test("validation facade preserves errors and normalization", () => {
   assert.throws(() => halValidationPrimitives.isoDate("2026-02-31", "date"), halValidation.ValidationError);
   assert.equal(halValidationPrimitives.isoDate("2026-12-14", "date"),"2026-12-14");
   assert.equal(halValidationPrimitives.strictBoolean("false","flag"),false);
+});
+
+test("extracted pose geometry retains null and visibility contracts", () => {
+  assert.equal(halVideoGeometry.distance(null,{x:1,y:2}),0);
+  assert.equal(halVideoGeometry.distance({x:0,y:0},{x:3,y:4}),5);
+  assert.equal(halVideoGeometry.visibleLandmark([{x:0,y:0,visibility:0.1}],0,0.5),null);
+  assert.equal(halVideoGeometry.buildFramePose([], {minVisibility:0.5},1),null);
+  assert.equal(halVideo.normalizeObservedSpeed(null,{x:0,y:0},1,1),null);
 });

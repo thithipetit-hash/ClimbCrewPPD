@@ -1,5 +1,7 @@
+import { distance, visibleLandmark, buildFramePose } from "./video-pose-geometry.js";
+import { buildRecommendations } from "./video-analysis-recommendations.js";
+import { ensureMetadata, seekVideo } from "./video-analysis-seeking.js";
 import { loadVideoAnalysisRules, normalizeVideoAnalysisRules } from "./video-analysis-rules.js";
-import { correctImageAspect, hasMotionCoverage } from "./video-analysis-observations.js";
 import { SKELETON_JOINTS } from "./video-analysis-display.js";
 import { createCameraTracker } from "./video-camera-motion.js";
 import { createMotionTracker } from "./video-motion-tracking.js";
@@ -11,51 +13,7 @@ const POSE_MODEL_URL = "/mediapipe-local/models/pose_landmarker_lite.task";
 const MAX_ANALYSIS_SECONDS = 8 * 60;
 const MAX_TRAJECTORY_POINTS = 240;
 
-const LANDMARK = Object.freeze({
-  LEFT_SHOULDER: 11,
-  RIGHT_SHOULDER: 12,
-  LEFT_ELBOW: 13,
-  RIGHT_ELBOW: 14,
-  LEFT_WRIST: 15,
-  RIGHT_WRIST: 16,
-  LEFT_HIP: 23,
-  RIGHT_HIP: 24,
-  LEFT_KNEE: 25,
-  RIGHT_KNEE: 26,
-  LEFT_ANKLE: 27,
-  RIGHT_ANKLE: 28,
-});
-
 let visionRuntimePromise = null;
-
-function distance(a, b) {
-  if (!a || !b) return 0;
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.y || 0) - (b.y || 0));
-}
-
-function midpoint(a, b) {
-  if (!a || !b) return null;
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-
-function angleDegrees(a, b, c) {
-  if (!a || !b || !c) return null;
-  const bax = a.x - b.x;
-  const bay = a.y - b.y;
-  const bcx = c.x - b.x;
-  const bcy = c.y - b.y;
-  const denominator = Math.hypot(bax, bay) * Math.hypot(bcx, bcy);
-  if (!denominator) return null;
-  const cosine = Math.min(1, Math.max(-1, ((bax * bcx) + (bay * bcy)) / denominator));
-  return Math.acos(cosine) * (180 / Math.PI);
-}
-
-function visibleLandmark(landmarks, index, minVisibility) {
-  const point = landmarks?.[index];
-  if (!point) return null;
-  const visibility = Number(point.visibility ?? 1);
-  return Number.isFinite(visibility) && visibility >= minVisibility ? point : null;
-}
 
 function formatSeconds(seconds) {
   const rounded = Math.max(0, Math.round(Number(seconds) || 0));
@@ -73,41 +31,6 @@ function finishInterval(intervals, start, end, minimumSeconds) {
 export function normalizeObservedSpeed(previous, current, torsoLength, dt) {
   if (!previous || !current || !torsoLength || !dt) return null;
   return distance(previous, current) / torsoLength / dt;
-}
-
-function buildFramePose(landmarks, rules, aspectRatio) {
-  const point = (index) => correctImageAspect(visibleLandmark(landmarks, index, rules.minVisibility), aspectRatio);
-  const leftShoulder = point(LANDMARK.LEFT_SHOULDER);
-  const rightShoulder = point(LANDMARK.RIGHT_SHOULDER);
-  const leftHip = point(LANDMARK.LEFT_HIP);
-  const rightHip = point(LANDMARK.RIGHT_HIP);
-  const shoulderCenter = midpoint(leftShoulder, rightShoulder);
-  const hipCenter = midpoint(leftHip, rightHip);
-  const torsoLength = distance(shoulderCenter, hipCenter);
-
-  if (!shoulderCenter || !hipCenter || torsoLength < 0.01) return null;
-
-  return {
-    hipCenter,
-    torsoLength,
-    leftWrist: point(LANDMARK.LEFT_WRIST),
-    rightWrist: point(LANDMARK.RIGHT_WRIST),
-    leftAnkle: point(LANDMARK.LEFT_ANKLE),
-    rightAnkle: point(LANDMARK.RIGHT_ANKLE),
-    leftFoot: point(31), rightFoot: point(32),
-    leftFootSecondary: point(29), rightFootSecondary: point(30),
-    leftHand: midpoint(point(17), point(19)), rightHand: midpoint(point(18), point(20)),
-    leftHandSecondary: point(15), rightHandSecondary: point(16),
-    leftHip,
-    rightHip,
-    shoulderCenter,
-    leftShoulder,
-    rightShoulder,
-    leftElbowAngle: angleDegrees(leftShoulder, point(LANDMARK.LEFT_ELBOW), point(LANDMARK.LEFT_WRIST)),
-    rightElbowAngle: angleDegrees(rightShoulder, point(LANDMARK.RIGHT_ELBOW), point(LANDMARK.RIGHT_WRIST)),
-    leftKneeAngle: angleDegrees(leftHip, point(LANDMARK.LEFT_KNEE), point(LANDMARK.LEFT_ANKLE)),
-    rightKneeAngle: angleDegrees(rightHip, point(LANDMARK.RIGHT_KNEE), point(LANDMARK.RIGHT_ANKLE)),
-  };
 }
 
 async function getVisionRuntime() {
@@ -134,129 +57,6 @@ export async function getPoseLandmarker() {
     minPosePresenceConfidence: 0.3,
     minTrackingConfidence: 0.3,
   });
-}
-
-function waitForEvent(target, eventName) {
-  return new Promise((resolve, reject) => {
-    const timeoutId = window.setTimeout(() => {
-      cleanup();
-      reject(new Error(`Délai dépassé pendant la lecture vidéo (${eventName}).`));
-    }, 12000);
-    const onEvent = () => {
-      cleanup();
-      resolve();
-    };
-    const onError = () => {
-      cleanup();
-      reject(new Error("La vidéo ne peut pas être décodée pour l’analyse."));
-    };
-    const cleanup = () => {
-      window.clearTimeout(timeoutId);
-      target.removeEventListener(eventName, onEvent);
-      target.removeEventListener("error", onError);
-    };
-    target.addEventListener(eventName, onEvent, { once: true });
-    target.addEventListener("error", onError, { once: true });
-  });
-}
-
-async function ensureMetadata(video) {
-  if (video.readyState >= 1 && Number.isFinite(video.duration)) return;
-  await waitForEvent(video, "loadedmetadata");
-}
-
-async function seekVideo(video, timeSeconds) {
-  if (Math.abs(video.currentTime - timeSeconds) < 0.005) return;
-  const waiting = waitForEvent(video, "seeked");
-  video.currentTime = timeSeconds;
-  await waiting;
-}
-
-function pushRecommendation(recommendations, code, severity, title, detail) {
-  recommendations.push({ code, severity, title, detail });
-}
-
-function buildRecommendations(metrics, rules) {
-  const recommendations = [];
-  const analyzedSeconds = Math.max(metrics.analyzedSeconds, 1);
-  const bentLeftRatio = metrics.bentArmSeconds.left / analyzedSeconds;
-  const bentRightRatio = metrics.bentArmSeconds.right / analyzedSeconds;
-
-  if (hasMotionCoverage(metrics, "pauseSeconds") && metrics.longPauses.length) {
-    pushRecommendation(
-      recommendations,
-      "long-pauses",
-      "warning",
-      "Anticipation / fluidité",
-      `${metrics.longPauses.length} immobilisation${metrics.longPauses.length > 1 ? "s" : ""} de plus de ${rules.longPauseMinSeconds} s détectée${metrics.longPauses.length > 1 ? "s" : ""}.`,
-    );
-  } else if (hasMotionCoverage(metrics, "pauseSeconds") && metrics.pauses.length) {
-    pushRecommendation(
-      recommendations,
-      "pauses",
-      "info",
-      "Rythme",
-      `${metrics.pauses.length} pause${metrics.pauses.length > 1 ? "s" : ""} technique${metrics.pauses.length > 1 ? "s" : ""} détectée${metrics.pauses.length > 1 ? "s" : ""}.`,
-    );
-  }
-
-  if (Math.max(bentLeftRatio, bentRightRatio) >= 0.18) {
-    const side = bentLeftRatio > bentRightRatio ? "gauche" : "droit";
-    pushRecommendation(
-      recommendations,
-      "bent-arm",
-      "warning",
-      "Économie des bras",
-      `Le bras ${side} reste fléchi une part importante du temps analysé. Vérifier si des positions bras plus tendus sont possibles.`,
-    );
-  }
-
-  if (metrics.armAsymmetryRatio >= rules.armAsymmetryRatio) {
-    pushRecommendation(
-      recommendations,
-      "arm-asymmetry",
-      "info",
-      "Symétrie",
-      `Différence notable d’utilisation bras gauche / bras droit (${Math.round(metrics.armAsymmetryRatio * 100)} %). À interpréter selon la voie.`,
-    );
-  }
-
-  if (hasMotionCoverage(metrics, "feetSeconds") && metrics.footAdjustments.total >= 5) {
-    const side = metrics.footAdjustments.left > metrics.footAdjustments.right ? "gauche" : "droit";
-    pushRecommendation(
-      recommendations,
-      "foot-adjustments",
-      "warning",
-      "Précision des pieds",
-      `${metrics.footAdjustments.total} repositionnements courts candidats, davantage à ${side}. Les contacts avec les prises ne sont pas vérifiés ; revoir les passages avant de conclure à une imprécision.`,
-    );
-  }
-
-  if (hasMotionCoverage(metrics, "motionSeconds") && metrics.dynamicMoves >= 3) {
-    pushRecommendation(
-      recommendations,
-      "dynamic-moves",
-      "info",
-      "Dynamisme",
-      `${metrics.dynamicMoves} pics de vitesse corporelle détectés. Ils peuvent correspondre à des mouvements dynamiques ou à des corrections rapides.`,
-    );
-  }
-
-  if (metrics.motionObservation && !["motionSeconds", "pauseSeconds", "feetSeconds"].every(key => hasMotionCoverage(metrics, key))) {
-    pushRecommendation(recommendations, "limited-motion-coverage", "info", "Couverture temporelle partielle", "Les intervalles où le fond ou les articulations ne sont pas assez stables sont exclus. L’absence de signal ne démontre pas l’absence de mouvement ou de repos.");
-  }
-
-  if (!recommendations.length) {
-    pushRecommendation(
-      recommendations,
-      "no-major-signal",
-      "success",
-      "Analyse stable",
-      "Aucun signal mécanique majeur n’a dépassé les seuils actuels. Cela ne signifie pas que la technique est optimale.",
-    );
-  }
-
-  return recommendations;
 }
 
 export async function analyzeClimbingVideo(video, options = {}) {
