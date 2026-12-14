@@ -75,3 +75,17 @@ test("une fois préparée, la bibliothèque reste consultable sans réseau", asy
     if (!page.isClosed()) await context.setOffline(false);
   }
 });
+
+test("une lecture partielle en ligne ne pollue pas le cache des ressources complètes", async ({ page }) => {
+  await page.goto("/competences/hors-ligne");
+  await expect(page.getByText(/Bibliothèque préparée pour une consultation sans réseau/i)).toBeVisible({ timeout: 20_000 });
+  const result = await page.evaluate(async () => {
+    const path = "/assets/competences-ffme/check-01.jpg";
+    const partial = await fetch(path, { headers: { Range: "bytes=0-15" } });
+    const bytes = (await partial.arrayBuffer()).byteLength;
+    const cached = await caches.match(path);
+    const full = await fetch(path);
+    return { status: partial.status, bytes, cached: Boolean(cached), full: full.status };
+  });
+  expect(result).toEqual({ status: 206, bytes: 16, cached: false, full: 200 });
+});
