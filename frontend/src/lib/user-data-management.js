@@ -90,7 +90,7 @@ export function displayUserDataValue(participant, key) {
 }
 
 export function compactUserDataColumnWidth(key) {
-  return USER_DATA_COLUMN_WIDTHS[key] || "6%";
+  return Object.hasOwn(USER_DATA_COLUMN_WIDTHS, key) ? (USER_DATA_COLUMN_WIDTHS[key] || "6%") : "6%";
 }
 
 export function buildParticipantUpdatePayload(participant, draft) {

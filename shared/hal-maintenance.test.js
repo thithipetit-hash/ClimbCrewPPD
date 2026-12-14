@@ -9,6 +9,7 @@ import { buildCsv } from "../frontend/src/lib/csv.js";
 
 
 import { rankCprProgress } from "./monthly-cpr.js";
+import { compactUserDataColumnWidth as hal_own_lookup_9a347b74dcd18e } from "../frontend/src/lib/user-data-management.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -89,4 +90,11 @@ test("monthly CPR: tied scores share rank and input remains unchanged", () => {
   assert.deepEqual(rankCprProgress(entries).map(({participantId,rank})=>[participantId,rank]),[["a",1],["b",1],["c",3]]);
   assert.equal(JSON.stringify(entries),original);
   assert.deepEqual(rankCprProgress([]),[]);
+});
+
+test("HAL own-lookup-9a347b74dcd18e: inherited keys use the declared fallback", () => {
+  for (const key of ["constructor", "__proto__", "toString", "hal_unknown_key"]) {
+    assert.equal(hal_own_lookup_9a347b74dcd18e(key), "6%");
+  }
+  assert.equal(hal_own_lookup_9a347b74dcd18e("nom"), "8%");
 });
