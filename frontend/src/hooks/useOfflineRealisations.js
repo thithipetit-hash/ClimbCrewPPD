@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../lib/api.js";
 import { inspectPendingRealisations, saveOfflineCapableRealisation, synchronizePendingRealisations } from "../lib/offline-realisations.js";
 
+const OFFLINE_SYNC_MESSAGE = "Connexion internet requise pour synchroniser.";
+
 export function useOfflineRealisations({ authUser, setState }) {
   const accountId = authUser?.id;
   const [count, setCount] = useState(0);
   const [error, setError] = useState("");
   const [syncing, setSyncing] = useState(false);
+  const [online, setOnline] = useState(() => typeof navigator !== "undefined" && navigator.onLine);
   const retryRef = useRef(() => {});
   const refreshRef = useRef(() => {});
 
@@ -14,6 +17,7 @@ export function useOfflineRealisations({ authUser, setState }) {
     setCount(0);
     setError("");
     setSyncing(false);
+    setOnline(navigator.onLine);
     if (!accountId) return;
     let active = true;
     let running = false;
@@ -27,9 +31,19 @@ export function useOfflineRealisations({ authUser, setState }) {
       }
       catch { if (active) setError("Stockage local indisponible."); }
     };
+    const markOffline = () => {
+      if (!active) return;
+      setOnline(false);
+      setError(OFFLINE_SYNC_MESSAGE);
+    };
     const retry = async () => {
-      if (!active || running || !navigator.onLine) return;
+      if (!active || running) return;
+      if (!navigator.onLine) {
+        markOffline();
+        return;
+      }
       running = true;
+      setOnline(true);
       setSyncing(true);
       setError("");
       try {
@@ -51,10 +65,12 @@ export function useOfflineRealisations({ authUser, setState }) {
     refresh();
     void retry();
     window.addEventListener("online", retry);
+    window.addEventListener("offline", markOffline);
     window.addEventListener("storage", refresh);
     return () => {
       active = false;
       window.removeEventListener("online", retry);
+      window.removeEventListener("offline", markOffline);
       window.removeEventListener("storage", refresh);
       retryRef.current = () => {};
       refreshRef.current = () => {};
@@ -69,5 +85,5 @@ export function useOfflineRealisations({ authUser, setState }) {
     refreshRef.current();
     return result;
   }
-  return { count, error, syncing, save, retry: () => void retryRef.current() };
+  return { count, error, syncing, online, save, retry: () => void retryRef.current() };
 }

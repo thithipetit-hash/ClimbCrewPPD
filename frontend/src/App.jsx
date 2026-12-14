@@ -1240,7 +1240,7 @@ async function handleThemePreferenceChange(nextTheme) {
           <div className="muted-box" role="status">
             {offlineRealisations.count} réalisation(s) en attente de synchronisation sur cet appareil.
             {offlineRealisations.error && <p role="alert">{offlineRealisations.error}</p>}
-            <button type="button" disabled={offlineRealisations.syncing} onClick={offlineRealisations.retry}>Synchroniser</button>
+            <button type="button" disabled={offlineRealisations.syncing || !offlineRealisations.online} onClick={offlineRealisations.retry}>Synchroniser</button>
           </div>
         )}
         {tab === "inscriptions" && (
