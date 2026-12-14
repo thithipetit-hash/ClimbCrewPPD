@@ -22,6 +22,7 @@ import * as halBackupNames from "../backend/backup-filenames.js";
 import * as halChat from "../backend/chat-routes.js";
 import * as halChatHelpers from "../backend/chat-message-helpers.js";
 import * as halRealisationInputs from "../backend/realisation-input-helpers.js";
+import * as halAccountEmail from "../backend/admin-users/account-email-helpers.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -151,4 +152,9 @@ test("realisation video input keeps ownership and normalization checks", async (
   assert.throws(() => halRealisationInputs.normalizeVideoUrls("bad"), {status:400});
   await assert.rejects(halRealisationInputs.assertVideoUrlsBelongToRoute({query:async()=>({rowCount:1,rows:[{video_urls:["a"]}]})},"r",["b"]),{status:400});
   assert.equal(halRealisationInputs.rowToIntegrityCandidate({chute:true,assureur_id:"old"},{chute:false},"p").assureurId,"");
+});
+
+test("account email log formatting preserves result contract", () => {
+  assert.deepEqual(halAccountEmail.emailLogDetails({sent:true,messageId:"id"},"synthetic@example.invalid"),{email:"synthetic@example.invalid",delivered:true,skipped:false,reason:null,messageId:"id"});
+  assert.equal(halAccountEmail.emailLogDetails(null,"").delivered,false);
 });
