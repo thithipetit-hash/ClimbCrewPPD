@@ -5,6 +5,7 @@ import { getDefaultSessionStatus } from "./session-default-status.js";
 import { getSessionAttendanceIds } from "./session-rules.js";
 import { filterCprRealisations, calculateCpr } from "./cpr.js";
 import { getCookie } from "../backend/security/runtime-helpers.js";
+import { buildCsv } from "../frontend/src/lib/csv.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -44,4 +45,11 @@ test("cookies: unknown names must not resolve inherited properties", () => {
   assert.equal(getCookie(request,"__proto__"), "");
   assert.equal(getCookie(request,"session"), "abc");
   assert.equal(getCookie(request,"empty"), "");
+});
+
+test("CSV: neutralize formula markers following leading whitespace", () => {
+  for (const value of ["\t=1+1", "\r=1+1", "\n=1+1", "  +1+1", " -1", " @SUM(A1)", "=1+1"]) {
+    assert.equal(buildCsv(["cell"], [[value]]), "\uFEFF\"cell\"\r\n\"'" + value + "\"");
+  }
+  assert.equal(buildCsv(["cell"], [["  plain text"]]), "\uFEFF\"cell\"\r\n\"  plain text\"");
 });

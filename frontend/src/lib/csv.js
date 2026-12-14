@@ -3,7 +3,7 @@ export function buildCsv(headers, rows) {
   const escapeCell = (value) => {
     let text = String(value ?? "");
     // Empêche qu'un contenu saisi soit interprété comme une formule par le tableur.
-    if (/^[=+\-@]/.test(text)) text = `'${text}`;
+    if (/^[=+\-@]/.test(text.trimStart())) text = `'${text}`;
     return `"${text.replace(/"/g, '""')}"`;
   };
 
