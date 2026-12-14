@@ -15,3 +15,8 @@ test("la version applicative transmise par App est visible sur la connexion et s
   assert.match(authPageSource, /data-testid="login-app-version">Version : \{appVersion\}/);
   assert.equal(authPageSource.match(/<LoginAppVersion appVersion=\{appVersion\} \/>/g)?.length, 2);
 });
+
+test("the login version is not hidden by the historical CSS rule", async () => {
+  const css = await readFile(new URL("../src/styles/index.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.auth-card\s*>\s*\.small:last-child\s*\{[^}]*display\s*:\s*none/);
+});
