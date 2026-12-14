@@ -98,6 +98,9 @@ if [ "$CANDIDATE_STARTED" = true ]; then
 
   git checkout -B main "$PREVIOUS_SHA"
   export GITHUB_SHA="$PREVIOUS_SHA"
+  APP_VERSION="$(tr -d '[:space:]' < VERSION)"
+  export APP_VERSION
+  export DEPLOYMENT_ENVIRONMENT=preproduction
   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 else
   # L'échec est survenu avant le démarrage du candidat : les conteneurs et la
