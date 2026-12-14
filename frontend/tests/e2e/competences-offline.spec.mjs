@@ -126,3 +126,20 @@ test("la bibliothèque avertit si un PDF manque dans le cache de la version cour
   await expect(status).toContainText("Bibliothèque hors ligne incomplète");
   await expect(page.locator(".competence-resource")).toHaveCount(12);
 });
+
+test("la page de connexion ne précharge pas la bibliothèque hors ligne", async ({ page }) => {
+  await page.route("**/api/auth/me", route => route.fulfill({ status: 401, json: {} }));
+  await page.addInitScript(() => {
+    window.workerRegistrations = [];
+    const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+    navigator.serviceWorker.register = (url, options) => {
+      window.workerRegistrations.push(String(url));
+      return register(url, options);
+    };
+  });
+  await page.goto("/", { waitUntil: "load" });
+  expect(await page.evaluate(() => window.workerRegistrations)).not.toContain("/competences-sw.js");
+  await page.goto("/competences/hors-ligne");
+  await expect(page.getByText(/Bibliothèque préparée pour une consultation sans réseau/i)).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => window.workerRegistrations)).toContain("/competences-sw.js");
+});

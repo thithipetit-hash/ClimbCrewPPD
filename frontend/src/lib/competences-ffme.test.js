@@ -87,7 +87,9 @@ test("le cache autonome ne stocke jamais l'API ni les données privées", () => 
   assert.match(worker, /\.\.\.pdfs/);
   assert.match(worker, /cache\.addAll/);
   assert.match(entry, /<Competences accountId="autonome" standalone/);
-  assert.match(entry, /navigator\.serviceWorker\.register/);
+  const page = readFileSync(new URL("../pages/Competences.jsx", import.meta.url), "utf8");
+  assert.match(page, /navigator\.serviceWorker\.register/);
+  assert.doesNotMatch(entry, /navigator\.serviceWorker\.register/);
 });
 
 test("la version de secours est générée depuis la même source et sans JavaScript externe", () => {
