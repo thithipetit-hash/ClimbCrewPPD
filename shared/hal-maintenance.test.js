@@ -3,6 +3,7 @@ import test from "node:test";
 import { formatPassportLabel } from "./passports.js";
 import { getDefaultSessionStatus } from "./session-default-status.js";
 import { getSessionAttendanceIds } from "./session-rules.js";
+import { getCookie } from "../backend/security/runtime-helpers.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -25,4 +26,12 @@ test("attendance: preserve order, deduplicate and add only matching supervisor",
   assert.deepEqual(getSessionAttendanceIds({status:"encadree",participantIds:[2,1,2,null],encadrant_id:3,referentId:"r"}), ["2","1","3"]);
   assert.deepEqual(getSessionAttendanceIds({status:"libre",participantIds:["r","p"],referentId:"r",encadrantId:"e"}), ["r","p"]);
   assert.deepEqual(getSessionAttendanceIds(null), []);
+});
+
+test("cookies: unknown names must not resolve inherited properties", () => {
+  const request = {headers:{cookie:"session=abc; empty="}};
+  assert.equal(getCookie(request,"constructor"), "");
+  assert.equal(getCookie(request,"__proto__"), "");
+  assert.equal(getCookie(request,"session"), "abc");
+  assert.equal(getCookie(request,"empty"), "");
 });
