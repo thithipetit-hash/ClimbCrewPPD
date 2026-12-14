@@ -114,6 +114,7 @@ export default function Profil({
   const [realisations, setRealisations] = React.useState(() => Array.isArray(allRealisations) ? allRealisations : []);
   const [realisationSort, setRealisationSort] = React.useState("date");
   const [recommendationMode, setRecommendationMode] = React.useState("consolidation");
+  const [savingPrivacy, setSavingPrivacy] = React.useState(false);
   const [profileError, setProfileError] = React.useState("");
   const [theCragImporting, setTheCragImporting] = React.useState(false);
   const [theCragImportStatus, setTheCragImportStatus] = React.useState(null);
@@ -252,6 +253,22 @@ export default function Profil({
   });
 
 
+  async function savePrivacy(patch) {
+    if (savingPrivacy) return;
+    setSavingPrivacy(true);
+    setProfileError("");
+    try {
+      const updated = await handleProfileUpdate(patch);
+      if (patch.physicalProfilePublic && !updated?.physicalProfilePublic) {
+        setProfileError("Le profil physique reste privé. Vérifiez votre année de naissance et la visibilité du profil.");
+      }
+    } catch (error) {
+      setProfileError(error.message || "Enregistrement de la visibilité impossible.");
+    } finally {
+      setSavingPrivacy(false);
+    }
+  }
+
   async function handleProfileUpdate(patch) {
     if (!isOwnProfile) return;
     if (!Object.prototype.hasOwnProperty.call(patch || {}, "sexe")) {
@@ -383,9 +400,35 @@ export default function Profil({
                 <input
                   type="checkbox"
                   checked={myParticipant.profilePublic !== false}
-                  onChange={(event) => handleProfileUpdate({ profilePublic: event.target.checked })}
+                  disabled={savingPrivacy}
+                  onChange={(event) => savePrivacy({ profilePublic: event.target.checked })}
                 />
                 <span>{myParticipant.profilePublic !== false ? "Public" : "Privé"}</span>
+              </label>
+            </div>
+          )}
+
+          {isOwnProfile && USE_API && (
+            <div className="card profile-privacy-card">
+              <div>
+                <strong>Visibilité du profil physique</strong>
+                <div className="small">
+                  {myParticipant.profilePublic === false
+                    ? "Un profil général privé désactive le partage des mesures physiques."
+                    : myParticipant.canSharePhysicalProfile
+                      ? "Vous seul voyez vos mesures par défaut. En mode public, les autres membres peuvent les consulter."
+                      : "Vos mesures restent privées tant que votre année de naissance ne confirme pas votre majorité."}
+                </div>
+              </div>
+              <label className="profile-privacy-toggle">
+                <input
+                  type="checkbox"
+                  aria-label="Partager mon profil physique avec les membres"
+                  checked={myParticipant.profilePublic !== false && myParticipant.physicalProfilePublic === true}
+                  disabled={savingPrivacy || !myParticipant.canSharePhysicalProfile}
+                  onChange={(event) => savePrivacy({ physicalProfilePublic: event.target.checked })}
+                />
+                <span>{savingPrivacy ? "Enregistrement…" : myParticipant.physicalProfilePublic && myParticipant.profilePublic !== false ? "Public" : "Privé"}</span>
               </label>
             </div>
           )}
@@ -418,7 +461,7 @@ export default function Profil({
             </details>
           )}
 
-          {profileIsVisible && (
+          {(isOwnProfile || (profileIsVisible && selectedParticipant?.physicalProfilePublic === true)) && (
             <details className="card profile-physical-collapsible">
               <summary className="card-header" style={{ cursor: "pointer" }}>
                 <h3 style={{ margin: 0 }}>Profil physique</h3>

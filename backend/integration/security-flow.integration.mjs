@@ -215,6 +215,33 @@ async function run() {
   assert.equal(persistedProfile.rows[0].profile_public, false, "le PATCH partiel a rendu le profil public");
   assert.equal(persistedProfile.rows[0].avatar_id, "lynx", "le champ explicitement modifié n'a pas été persisté");
 
+  const patchPhysical = async (body, status = 200) => {
+    const result = await jsonRequest("/participants/me/profile", {
+      method: "PATCH", cookies: member.cookies, csrf: member.csrf, body,
+    });
+    assert.equal(result.response.status, status, JSON.stringify(result.payload));
+    return result.payload;
+  };
+  const readProfile = async (viewer) => {
+    const result = await jsonRequest("/participants", { cookies: viewer.cookies });
+    assert.equal(result.response.status, 200);
+    return result.payload.find((row) => String(row.id) === String(participantId));
+  };
+  await pool.query("update participants set annee_naissance = 1990 where id = $1", [participantId]);
+  assert.equal((await patchPhysical({ profilePublic: true, heightCm: 172 })).physicalProfilePublic, false);
+  assert.equal((await readProfile(member)).heightCm, 172);
+  await patchPhysical({ physicalProfilePublic: "false" }, 400);
+  assert.equal("heightCm" in await readProfile(admin), false);
+  assert.equal("heightCm" in await readProfile(unlinked), false);
+  await patchPhysical({ physicalProfilePublic: true });
+  await patchPhysical({ weightKg: 62 });
+  assert.equal((await readProfile(unlinked)).weightKg, 62);
+  await patchPhysical({ physicalProfilePublic: false });
+  assert.equal("weightKg" in await readProfile(unlinked), false);
+  await patchPhysical({ physicalProfilePublic: true });
+  assert.equal((await patchPhysical({ profilePublic: false })).physicalProfilePublic, false);
+  assert.equal((await readProfile(member)).heightCm, 172);
+
   const sessionId = `closed-${Date.now()}`;
   const sessionPayload = {
     id: sessionId,

@@ -48,12 +48,36 @@ export function parseRealisationsWindow(query = {}) {
   };
 }
 
+function physicalProfile(row, isOwner = false) {
+  // Avec la seule année de naissance, la majorité est certaine après l'année des 18 ans.
+  const canShare = row.profile_public === true && Number.isInteger(row.annee_naissance)
+    && row.annee_naissance < new Date().getUTCFullYear() - 18;
+  const shared = canShare && row.physical_profile_public === true;
+  if (!shared && !isOwner) return { physicalProfilePublic: false };
+  return {
+    physicalProfilePublic: shared,
+    ...(isOwner ? { canSharePhysicalProfile: canShare } : {}),
+    heightCm: row.height_cm == null ? null : Number(row.height_cm),
+    weightKg: row.weight_kg == null ? null : Number(row.weight_kg),
+    armSpanCm: row.arm_span_cm == null ? null : Number(row.arm_span_cm),
+    standingReachCm: row.standing_reach_cm == null ? null : Number(row.standing_reach_cm),
+    gripStrengthRightKg: row.grip_strength_right_kg == null ? null : Number(row.grip_strength_right_kg),
+    gripStrengthLeftKg: row.grip_strength_left_kg == null ? null : Number(row.grip_strength_left_kg),
+    hang20mmSeconds: row.hang_20mm_seconds == null ? null : Number(row.hang_20mm_seconds),
+    jugHangSeconds: row.jug_hang_seconds == null ? null : Number(row.jug_hang_seconds),
+    strictPullups: row.strict_pullups == null ? null : Number(row.strict_pullups),
+    flexedArmHangSeconds: row.flexed_arm_hang_seconds == null ? null : Number(row.flexed_arm_hang_seconds),
+    weightedPullupKg: row.weighted_pullup_kg == null ? null : Number(row.weighted_pullup_kg),
+    hipMobilityCm: row.hip_mobility_cm == null ? null : Number(row.hip_mobility_cm),
+  };
+}
+
 /**
  * Sérialisation complète d'un grimpeur, réservée à son propre compte et aux
  * administrateurs. `login_email` est prioritaire : `email` reste une colonne
  * de compatibilité pendant la transition du modèle de données.
  */
-export function serializeParticipant(row) {
+export function serializeParticipant(row, { isOwner = false } = {}) {
   return {
     id: String(row.id),
     nom: row.nom,
@@ -78,18 +102,7 @@ export function serializeParticipant(row) {
     crestId: row.crest_id || "cristal",
     profilePublic: row.profile_public !== false,
     cprResetAt: row.cpr_reset_at || null,
-    heightCm: row.height_cm == null ? null : Number(row.height_cm),
-    weightKg: row.weight_kg == null ? null : Number(row.weight_kg),
-    armSpanCm: row.arm_span_cm == null ? null : Number(row.arm_span_cm),
-    standingReachCm: row.standing_reach_cm == null ? null : Number(row.standing_reach_cm),
-    gripStrengthRightKg: row.grip_strength_right_kg == null ? null : Number(row.grip_strength_right_kg),
-    gripStrengthLeftKg: row.grip_strength_left_kg == null ? null : Number(row.grip_strength_left_kg),
-    hang20mmSeconds: row.hang_20mm_seconds == null ? null : Number(row.hang_20mm_seconds),
-    jugHangSeconds: row.jug_hang_seconds == null ? null : Number(row.jug_hang_seconds),
-    strictPullups: row.strict_pullups == null ? null : Number(row.strict_pullups),
-    flexedArmHangSeconds: row.flexed_arm_hang_seconds == null ? null : Number(row.flexed_arm_hang_seconds),
-    weightedPullupKg: row.weighted_pullup_kg == null ? null : Number(row.weighted_pullup_kg),
-    hipMobilityCm: row.hip_mobility_cm == null ? null : Number(row.hip_mobility_cm),
+    ...physicalProfile(row, isOwner),
     ...avatarMetadata(row),
   };
 }
@@ -124,16 +137,7 @@ export function serializePublicParticipant(row) {
     crestId: row.crest_id || "cristal",
     profilePublic: true,
     cprResetAt: row.cpr_reset_at || null,
-    heightCm: row.height_cm == null ? null : Number(row.height_cm),
-    weightKg: row.weight_kg == null ? null : Number(row.weight_kg),
-    armSpanCm: row.arm_span_cm == null ? null : Number(row.arm_span_cm),
-    standingReachCm: row.standing_reach_cm == null ? null : Number(row.standing_reach_cm),
-    gripStrengthRightKg: row.grip_strength_right_kg == null ? null : Number(row.grip_strength_right_kg),
-    gripStrengthLeftKg: row.grip_strength_left_kg == null ? null : Number(row.grip_strength_left_kg),
-    hang20mmSeconds: row.hang_20mm_seconds == null ? null : Number(row.hang_20mm_seconds),
-    strictPullups: row.strict_pullups == null ? null : Number(row.strict_pullups),
-    weightedPullupKg: row.weighted_pullup_kg == null ? null : Number(row.weighted_pullup_kg),
-    hipMobilityCm: row.hip_mobility_cm == null ? null : Number(row.hip_mobility_cm),
+    ...physicalProfile(row),
     ...avatarMetadata(row),
   };
 }
@@ -190,7 +194,7 @@ export async function listParticipantsWithPrivacy(req, res) {
         initiateur_sae, initiateur_sne,
         can_encadrer, can_referer, can_admin, avatar_id, crest_id,
         exists(select 1 from users u where u.participant_id::text = participants.id::text) as account_associated,
-        profile_public, cpr_reset_at, height_cm, weight_kg, arm_span_cm, standing_reach_cm,
+        profile_public, physical_profile_public, cpr_reset_at, height_cm, weight_kg, arm_span_cm, standing_reach_cm,
         grip_strength_right_kg, grip_strength_left_kg, hang_20mm_seconds, jug_hang_seconds, strict_pullups,
         flexed_arm_hang_seconds, weighted_pullup_kg, hip_mobility_cm,
         (coalesce(custom_avatar_image, '') <> '') as has_custom_avatar
@@ -203,7 +207,7 @@ export async function listParticipantsWithPrivacy(req, res) {
 
     res.json(result.rows.map((row) => {
       const isOwnProfile = String(row.id) === ownParticipantId;
-      if (isAdmin || isOwnProfile) return serializeParticipant(row);
+      if (isAdmin || isOwnProfile) return serializeParticipant(row, { isOwner: isOwnProfile });
       if (row.profile_public !== false) return serializePublicParticipant(row);
       return serializePrivateParticipant(row);
     }));
