@@ -13,6 +13,8 @@ import { compactUserDataColumnWidth as hal_own_lookup_9a347b74dcd18e } from "../
 import * as halDomain from "../frontend/src/lib/domain.js";
 import * as halDomainStats from "../frontend/src/lib/domain-statistics.js";
 import * as halDomainFormat from "../frontend/src/lib/domain-format.js";
+import * as halValidation from "../backend/validation.js";
+import * as halValidationPrimitives from "../backend/validation-primitives.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -105,4 +107,11 @@ test("HAL own-lookup-9a347b74dcd18e: inherited keys use the declared fallback", 
 test("domain facade preserves statistics and formatting exports", () => {
   for (const name of Object.keys(halDomainStats)) assert.equal(halDomain[name], halDomainStats[name]);
   for (const name of Object.keys(halDomainFormat)) assert.equal(halDomain[name], halDomainFormat[name]);
+});
+
+test("validation facade preserves errors and normalization", () => {
+  assert.equal(halValidation.ValidationError, halValidationPrimitives.ValidationError);
+  assert.throws(() => halValidationPrimitives.isoDate("2026-02-31", "date"), halValidation.ValidationError);
+  assert.equal(halValidationPrimitives.isoDate("2026-12-14", "date"),"2026-12-14");
+  assert.equal(halValidationPrimitives.strictBoolean("false","flag"),false);
 });
