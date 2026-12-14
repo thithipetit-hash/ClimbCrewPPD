@@ -8,6 +8,11 @@
  * d'être utilisable par le frontend et le backend sans créer de dépendance entre
  * leurs arborescences respectives.
  */
+/**
+ * @param {unknown} date Date civile au format AAAA-MM-JJ.
+ * @param {unknown} slot Créneau horaire.
+ * @returns {"encadree" | "libre"} Statut par défaut; libre si la date est invalide.
+ */
 export function getDefaultSessionStatus(date, slot) {
   // Refuser les dates impossibles : Date peut normaliser un 31 février.
   if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return "libre";
