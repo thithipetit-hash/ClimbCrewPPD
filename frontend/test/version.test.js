@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
-
-const versionPattern = /^\d{6}\.\d{3}$/;
+import { APP_VERSION_PATTERN } from "../src/lib/version.js";
 
 test("VERSION est l'unique numéro de version applicative", async () => {
   const [canonical, versionSource, viteSource, dockerfileSource, composeSource] = await Promise.all([
@@ -13,7 +12,9 @@ test("VERSION est l'unique numéro de version applicative", async () => {
     readFile(new URL("../../docker-compose.prod.yml", import.meta.url), "utf8"),
   ]);
   const version = canonical.trim();
-  assert.match(version, versionPattern);
+  assert.match(version, /^\d{6}\.\d{3}$/);
+  assert.match(version, APP_VERSION_PATTERN);
+  assert.doesNotMatch("20261214.001", APP_VERSION_PATTERN);
   assert.doesNotMatch(versionSource, /(?:20)?\d{6}\.\d{3}/);
   assert.match(versionSource, /import\.meta\.env\?\.VITE_APP_VERSION/);
   assert.match(viteSource, /new URL\("\.\.\/VERSION", import\.meta\.url\)/);
@@ -35,4 +36,17 @@ test("la version n'est plus réécrite par un script DOM", async () => {
   await assert.rejects(access(new URL("../src/release-version-enhancements.js", import.meta.url)));
   const main = await readFile(new URL("../src/main.jsx", import.meta.url), "utf8");
   assert.equal(main.includes("release-version-enhancements.js"), false);
+});
+
+test("la version racine prévaut sur une variable Vite obsolète pour le client et le cache", async () => {
+  const canonical = (await readFile(new URL("../../VERSION", import.meta.url), "utf8")).trim();
+  const previous = process.env.VITE_APP_VERSION;
+  try {
+    process.env.VITE_APP_VERSION = canonical === "250101.001" ? "250101.002" : "250101.001";
+    const { default: config } = await import("../vite.config.js?stale-version");
+    assert.equal(JSON.parse(config.define["import.meta.env.VITE_APP_VERSION"]), canonical);
+  } finally {
+    if (previous === undefined) delete process.env.VITE_APP_VERSION;
+    else process.env.VITE_APP_VERSION = previous;
+  }
 });
