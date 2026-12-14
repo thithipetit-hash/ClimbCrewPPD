@@ -99,6 +99,9 @@ export async function updateOwnParticipantProfile(req, res) {
     // la confidentialité ne doit jamais effacer le sexe déjà enregistré (et inversement).
     const avatarId = hasField("avatarId") ? cleanChoice(body.avatarId, "gecko") : null;
     const crestId = hasField("crestId") ? cleanChoice(body.crestId, "cristal") : null;
+    if (hasField("physicalProfilePublic") && typeof body.physicalProfilePublic !== "boolean") {
+      return res.status(400).json({ error: "Visibilité du profil physique invalide" });
+    }
     const profilePublic = hasField("profilePublic") ? body.profilePublic !== false : null;
     const customAvatar = resolveCustomAvatarUpdate(body.customAvatarImage);
     const sexe = hasField("sexe") ? cleanSexe(body.sexe) : null;
@@ -123,6 +126,10 @@ export async function updateOwnParticipantProfile(req, res) {
         set avatar_id = coalesce($2, avatar_id),
             crest_id = coalesce($3, crest_id),
             profile_public = coalesce($4::boolean, profile_public),
+            physical_profile_public = case
+              when coalesce($4::boolean, profile_public) is not true
+                or annee_naissance is null or annee_naissance >= extract(year from current_date) - 18 then false
+              else coalesce($32::boolean, physical_profile_public) end,
             custom_avatar_image = case when $5::boolean then custom_avatar_image else $6 end,
             sexe = coalesce($7, sexe),
             height_cm = case when $8::boolean then $9 else height_cm end,
@@ -141,7 +148,7 @@ export async function updateOwnParticipantProfile(req, res) {
         returning
           id, nom, prenom, email, login_email, passport, sexe, cotisation, ffme, annee_naissance,
           initiateur_sae, initiateur_sne,
-          can_encadrer, can_referer, can_admin, avatar_id, crest_id, profile_public, cpr_reset_at,
+          can_encadrer, can_referer, can_admin, avatar_id, crest_id, profile_public, physical_profile_public, cpr_reset_at,
           height_cm, weight_kg, arm_span_cm, standing_reach_cm, grip_strength_right_kg,
           grip_strength_left_kg, hang_20mm_seconds, jug_hang_seconds, strict_pullups, flexed_arm_hang_seconds, weighted_pullup_kg, hip_mobility_cm,
           (coalesce(custom_avatar_image, '') <> '') as has_custom_avatar
@@ -166,11 +173,12 @@ export async function updateOwnParticipantProfile(req, res) {
         hasField("flexedArmHangSeconds"), metrics[9],
         hasField("weightedPullupKg"), metrics[10],
         hasField("hipMobilityCm"), metrics[11],
+        body.physicalProfilePublic ?? null,
       ],
     );
 
     if (!result.rowCount) return res.status(404).json({ error: "Grimpeur introuvable" });
-    return res.json(serializeParticipant(result.rows[0]));
+    return res.json(serializeParticipant(result.rows[0], { isOwner: true }));
   } catch (error) {
     if (/image personnalisée|WebP|sexe|heightCm|weightKg|armSpanCm|standingReachCm|gripStrength|hang20mm|strictPullups|weightedPullup|hipMobility/i.test(String(error.message || ""))) {
       return res.status(400).json({ error: error.message });

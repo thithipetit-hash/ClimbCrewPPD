@@ -112,3 +112,20 @@ test("les lectures participants et réalisations utilisent les contrôleurs de c
   assert.match(privacy, /p\.id::text = r\.participant_id::text/);
   assert.match(privacy, /coalesce\(p\.profile_public, false\) = true/);
 });
+
+test("les mesures restent privées sans consentement explicite et majorité certaine", () => {
+  const adult = { ...participantRow, profile_public: true, annee_naissance: 1990, height_cm: 172, weight_kg: 62 };
+  const shared = { ...adult, physical_profile_public: true };
+  for (const view of [serializePublicParticipant, serializeParticipant]) {
+    for (const row of [adult, { ...shared, profile_public: false }, { ...shared, annee_naissance: null },
+      { ...shared, annee_naissance: new Date().getUTCFullYear() - 18 }, { ...shared, physical_profile_public: "true" }]) {
+      assert.equal(view(row).physicalProfilePublic, false);
+      assert.equal("heightCm" in view(row), false);
+      assert.equal("weightKg" in view(row), false);
+    }
+    assert.equal(view(shared).heightCm, 172);
+    assert.equal(view(shared).physicalProfilePublic, true);
+  }
+  assert.equal(serializeParticipant(adult, { isOwner: true }).weightKg, 62);
+  assert.equal("heightCm" in serializePrivateParticipant(shared), false);
+});
