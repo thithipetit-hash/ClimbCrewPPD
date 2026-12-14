@@ -17,6 +17,8 @@ import * as halValidation from "../backend/validation.js";
 import * as halValidationPrimitives from "../backend/validation-primitives.js";
 import * as halVideoGeometry from "../frontend/src/lib/video-pose-geometry.js";
 import * as halVideo from "../frontend/src/lib/mediapipe-video-analysis.js";
+import * as halSession from "../backend/admin-users/session-authorization-service.js";
+import * as halSessionPolicy from "../backend/admin-users/session-mutation-policy.js";
 import * as halBackup from "../backend/backup-service.js";
 import * as halBackupNames from "../backend/backup-filenames.js";
 import * as halChat from "../backend/chat-routes.js";
@@ -130,6 +132,16 @@ test("extracted pose geometry retains null and visibility contracts", () => {
   assert.equal(halVideoGeometry.visibleLandmark([{x:0,y:0,visibility:0.1}],0,0.5),null);
   assert.equal(halVideoGeometry.buildFramePose([], {minVisibility:0.5},1),null);
   assert.equal(halVideo.normalizeObservedSpeed(null,{x:0,y:0},1,1),null);
+});
+
+test("session policy facade preserves authorization and capacity", () => {
+  assert.equal(halSession.evaluateSessionMutation,halSessionPolicy.evaluateSessionMutation);
+  assert.equal(halSession.assertSessionCapacity,halSessionPolicy.assertSessionCapacity);
+  assert.deepEqual(halSessionPolicy.assertSessionCapacity([1,"1",null,"2"]),["1","2"]);
+  const date="2026-12-14";
+  const result=halSessionPolicy.evaluateSessionMutation({existingSession:{date,slot:"midi",status:"fermee"},requestedSession:{date,slot:"midi",status:"fermee",participantIds:["42"]},actorParticipantId:"42"});
+  assert.equal(result.allowed,false);
+  assert.equal(result.status,409);
 });
 
 test("backup filename facade preserves safe names", () => {
