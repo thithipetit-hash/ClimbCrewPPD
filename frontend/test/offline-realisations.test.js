@@ -22,7 +22,7 @@ test("offline creation persists and is isolated by account; replay preserves dat
 test("network failure queues, HTTP validation failure does not", async () => {
   const local = storage();
   const args = { storage: local, accountId: "a", realisation: {}, online: true, uuid: () => "test" };
-  await assert.rejects(saveOfflineCapableRealisation({ ...args, request: async () => { throw Error("invalid"); } }), /invalid/);
+  await assert.rejects(saveOfflineCapableRealisation({ ...args, request: async () => { throw Object.assign(Error("invalid"), { status: 400 }); } }), /invalid/);
   assert.equal(local.length, 0);
   await saveOfflineCapableRealisation({ ...args, request: async () => { throw Object.assign(Error("network"), { isNetworkError: true }); } });
   assert.equal(local.length, 1);
@@ -54,3 +54,26 @@ for (const status of [400, 422, 401, 403, 429, 503]) {
     assert.deepEqual(pendingRealisations(local, "a"), canContinue ? [first] : [first, second]);
   });
 }
+
+test("persists before transmission and clears only after acknowledgement", async () => {
+  const local = storage();
+  const result = await saveOfflineCapableRealisation({
+    storage: local, accountId: "a", realisation: {}, online: true, uuid: () => "test",
+    request: async (_, options) => {
+      const payload = JSON.parse(options.body);
+      assert.deepEqual(pendingRealisations(local, "a"), [payload]);
+      return payload;
+    },
+  });
+  assert.equal(result.saved.id, "realisation-offline-test");
+  assert.equal(local.length, 0);
+});
+test("ambiguous server failure preserves the same identifier for retry", async () => {
+  const local = storage();
+  const result = await saveOfflineCapableRealisation({
+    storage: local, accountId: "a", realisation: {}, online: true, uuid: () => "test",
+    request: async () => { throw Object.assign(Error("unavailable"), { status: 503 }); },
+  });
+  assert.equal(result.pending, true);
+  assert.equal(pendingRealisations(local, "a")[0].id, "realisation-offline-test");
+});
