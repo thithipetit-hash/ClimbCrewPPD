@@ -54,5 +54,6 @@ export function isLibreEligiblePassport(value) {
 
 export function formatPassportLabel(value) {
   const passport = getPassportColor(value);
-  return PASSPORT_LABELS[passport] || String(value || "Gris clair");
+  // Un libellé doit provenir exclusivement des couleurs FFME déclarées.
+  return Object.hasOwn(PASSPORT_LABELS, passport) ? PASSPORT_LABELS[passport] : String(value || "Gris clair");
 }
