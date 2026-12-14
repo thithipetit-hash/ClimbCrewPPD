@@ -10,11 +10,11 @@ const modalUrl = new URL("../src/components/RealisationModal.jsx", import.meta.u
 const progressionUrl = new URL("../src/pages/Progression.jsx", import.meta.url);
 const profileUrl = new URL("../src/pages/Profil.jsx", import.meta.url);
 const hookUrl = new URL("../src/hooks/useRealisationEditorState.js", import.meta.url);
-const appUrl = new URL("../src/App.jsx", import.meta.url);
+const creationUrl = new URL("../src/hooks/useRealisationCreation.js", import.meta.url);
 
-const [mainSource, modalSource, progressionSource, profileSource, hookSource, appSource] = await Promise.all([
+const [mainSource, modalSource, progressionSource, profileSource, hookSource, creationSource] = await Promise.all([
   readFile(mainUrl, "utf8"), readFile(modalUrl, "utf8"), readFile(progressionUrl, "utf8"),
-  readFile(profileUrl, "utf8"), readFile(hookUrl, "utf8"), readFile(appUrl, "utf8"),
+  readFile(profileUrl, "utf8"), readFile(hookUrl, "utf8"), readFile(creationUrl, "utf8"),
 ]);
 
 test("le POST d'une nouvelle réalisation transporte directement le mode choisi", () => {
@@ -34,7 +34,7 @@ test("le mode et le critère sont rendus et transportés directement par React",
   assert.match(modalSource, /<label>Mode<\/label>/);
   assert.match(modalSource, /<label>Critère<\/label>/);
   assert.doesNotMatch(modalSource, /setPendingRealisationMode|realisation-request-mode/);
-  assert.match(appSource, /buildRealisationPayload\(\{/);
+  assert.match(creationSource, /buildRealisationPayload\(\{/);
   assert.match(progressionSource, /getRealisationMode\(realisation, route\)/);
   assert.match(profileSource, /getRealisationMode\(realisation, route\)/);
   assert.doesNotMatch(`${modalSource}\n${progressionSource}\n${profileSource}`, /MutationObserver|window\.location\.reload|querySelectorAll/);

@@ -1,4 +1,3 @@
-import { getRealisationWarnings } from "./lib/realisation-mode.js";
 import React, { useEffect, useMemo } from "react";
 
 import Button from "./components/Button.jsx";
@@ -63,6 +62,8 @@ import { EMPTY_APP_DATA, useAppBusinessState } from "./hooks/useAppBusinessState
 import { useAppUiState } from "./hooks/useAppUiState.js";
 import { useAppliedTheme } from "./hooks/useAppliedTheme.js";
 import { useAuthState } from "./hooks/useAuthState.js";
+import { useOfflineRealisations } from "./hooks/useOfflineRealisations.js";
+import { useRealisationCreation } from "./hooks/useRealisationCreation.js";
 import { useAppBootstrap } from "./hooks/useAppBootstrap.js";
 import { useParticipantEditorState } from "./hooks/useParticipantEditorState.js";
 import { useRouteEditorState } from "./hooks/useRouteEditorState.js";
@@ -80,7 +81,6 @@ import { useQrRealisationFlow } from "./hooks/useQrRealisationFlow.js";
 import { useConfirmationDialog } from "./hooks/useConfirmationDialog.js";
 import {
   buildRealisationDraft,
-  buildRealisationPayload,
   getParticipantSessionDays,
   getSessionAttendanceIds,
   getSessionParticipantIds,
@@ -761,71 +761,8 @@ function App() {
     onError: setSyncMessage,
   });
 
-  const realisationSubmitInFlight = React.useRef(false);
-
-  async function addRealisation(confirmedWarnings = false) {
-    if (realisationSubmitInFlight.current || realisationSaving) return;
-    if (authUser?.role !== "admin" && (!myParticipantId || String(newRealisation.participantId) !== String(myParticipantId))) {
-      setSyncMessage("Erreur : vous pouvez enregistrer uniquement vos propres réalisations.");
-      return;
-    }
-    if (!newRealisation.participantId || !newRealisation.selectedDay || !newRealisation.voieId) {
-      setSyncMessage("Erreur : sélectionnez un jour et une voie.");
-      return;
-    }
-
-    const sessionId = resolveSessionIdForRealisation(state.sessions, newRealisation.participantId, newRealisation.selectedDay);
-    if (!sessionId) {
-      setSyncMessage("Erreur : vous devez participer à au moins une séance ce jour-là pour enregistrer une réalisation.");
-      return;
-    }
-
-    const realisation = {
-      ...buildRealisationPayload({
-        draft: newRealisation,
-        sessionId,
-        route: routesById[newRealisation.voieId],
-      }),
-      participantId: String(newRealisation.participantId),
-    };
-
-    const warnings = getRealisationWarnings(realisation, state.realisations);
-    if (warnings.length && confirmedWarnings !== true) {
-      requestConfirmation({
-        title: "Vérifier la réalisation",
-        message: warnings.join(" ") + " Confirmer l’enregistrement ?",
-        onConfirm: () => addRealisation(true),
-      });
-      return;
-    }
-
-    realisationSubmitInFlight.current = true;
-    setRealisationSaving(true);
-    try {
-      const savedRealisation = await persistRealisationToApi(realisation);
-      setState((prev) => ({ ...prev, realisations: [...prev.realisations, savedRealisation || realisation] }));
-      rememberQrBelayer(newRealisation);
-      setNewRealisation((prev) => ({
-        ...prev,
-        participantId: "",
-        selectedDay: "",
-        sessionId: "",
-        commentaire: "",
-        cotationProposee: "",
-        rating: 0,
-        chute: false,
-        assureurId: "",
-        scanQr: false,
-      }));
-      setRealisationModalRouteId(null);
-      setConfirmationMessage("Réalisation enregistrée.");
-    } catch (error) {
-      setSyncMessage(`Erreur : ${String(error.message || error)}`);
-    } finally {
-      realisationSubmitInFlight.current = false;
-      setRealisationSaving(false);
-    }
-  }
+  const offlineRealisations = useOfflineRealisations({ authUser: USE_API ? authUser : null, setState });
+  const addRealisation = useRealisationCreation({ useApi: USE_API, authUser, myParticipantId, newRealisation, state, routesById, requestConfirmation, realisationSaving, setRealisationSaving, offlineRealisations, persistRealisationToApi, setState, rememberQrBelayer, setNewRealisation, setRealisationModalRouteId, setConfirmationMessage, setSyncMessage });
 
   async function loadAdminAccessData() {
     if (authUser?.role !== "admin") return;
@@ -1299,6 +1236,13 @@ async function handleThemePreferenceChange(nextTheme) {
     </div>
   </div>
 
+        {offlineRealisations.count > 0 && (
+          <div className="muted-box" role="status">
+            {offlineRealisations.count} réalisation(s) en attente de synchronisation sur cet appareil.
+            {offlineRealisations.error && <p role="alert">{offlineRealisations.error}</p>}
+            <button type="button" disabled={offlineRealisations.syncing} onClick={offlineRealisations.retry}>Synchroniser</button>
+          </div>
+        )}
         {tab === "inscriptions" && (
           <Inscriptions
             viewMode={viewMode}
