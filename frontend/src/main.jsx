@@ -1,5 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { APP_VERSION } from "./lib/version.js";
+import { FFME_COMPETENCES, getFfmePdfPath } from "./lib/competences-ffme.js";
 import App from "./App.jsx";
 import Competences from "./pages/Competences.jsx";
 import AppPageOutlet from "./components/AppPageOutlet.jsx";
@@ -18,31 +20,44 @@ import "./styles/ui-density.css";
 import "./styles/challenges.css";
 import "./styles/competences.css";
 
+const preparing = "Préparation de la bibliothèque autonome…";
+const incomplete = "Bibliothèque hors ligne incomplète. Restez connecté pour accéder à toutes les fiches.";
+
+async function offlineLibraryStatus() {
+  const name = `climbcrew-competences-shell-${APP_VERSION}`;
+  if (!await caches.has(name)) return preparing;
+  const cache = await caches.open(name);
+  const manifest = await cache.match("/assets/competences-ffme/illustrations/manifest.json");
+  if (!manifest) return incomplete;
+  const { figures } = await manifest.json();
+  if (!Array.isArray(figures) || !figures.length) return incomplete;
+  const paths = new Set((await cache.keys()).map(request => new URL(request.url).pathname));
+  const required = ["/", "/competences-offline.html", ...FFME_COMPETENCES.map(getFfmePdfPath), ...figures];
+  return required.every(path => paths.has(path))
+    ? "Bibliothèque préparée pour une consultation sans réseau sur cet appareil."
+    : incomplete;
+}
+
 function OfflineCompetences() {
-  const [offlineReady, setOfflineReady] = React.useState(false);
+  const [status, setStatus] = React.useState(preparing);
 
   React.useEffect(() => {
-    if (!("serviceWorker" in navigator) || !("caches" in window)) return undefined;
+    if (!("serviceWorker" in navigator) || !("caches" in window)) {
+      setStatus("Mode hors ligne indisponible sur cet appareil.");
+      return undefined;
+    }
     let mounted = true;
     async function checkOfflineCache() {
       if (!navigator.serviceWorker.controller) return;
       try {
-        const cacheNames = await caches.keys();
-        const name = cacheNames.find((entry) => entry.startsWith("climbcrew-competences-shell-"));
-        if (!name) return;
-        const cache = await caches.open(name);
-        const shell = await cache.match("/");
-        const fallback = await cache.match("/competences-offline.html");
-        const resources = await cache.keys();
-        if (mounted && shell && fallback && resources.some((request) => new URL(request.url).pathname.startsWith("/assets/"))) {
-          setOfflineReady(true);
-        }
-      } catch {
-        // Le statut reste « préparation » si le navigateur bloque le cache.
+        const result = await offlineLibraryStatus();
+        if (mounted) setStatus(result);
+      } catch (error) {
+        console.warn("Vérification de la bibliothèque impossible.", error.name);
+        if (mounted) setStatus("Impossible de vérifier la disponibilité hors ligne.");
       }
     }
     navigator.serviceWorker.addEventListener("controllerchange", checkOfflineCache);
-    void navigator.serviceWorker.ready.then(checkOfflineCache).catch(() => {});
     void checkOfflineCache();
     return () => {
       mounted = false;
@@ -55,7 +70,7 @@ function OfflineCompetences() {
       <header className="card competences-autonomous-header">
         <strong>ClimbCrew · Bibliothèque de compétences</strong>
         <p className="small" role="status">
-          {offlineReady ? "Bibliothèque préparée pour une consultation sans réseau sur cet appareil." : "Préparation de la bibliothèque autonome…"}
+          {status}
         </p>
         <a href="/">Retour à l’application (connexion nécessaire)</a>
       </header>
