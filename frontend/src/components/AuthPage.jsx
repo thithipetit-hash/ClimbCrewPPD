@@ -4,8 +4,13 @@ import { PASSWORD_RULE_TEXT } from "../lib/password-policy.js";
 
 const FORGOT_PASSWORD_HELP_TEXT = "Un code de réinitialisation valable une heure sera envoyé par e-mail si le compte est actif.";
 
+function LoginAppVersion({ appVersion }) {
+  return <p className="small" data-testid="login-app-version">Version : {appVersion}</p>;
+}
+
 export default function AuthPage({
   loading = false,
+  appVersion,
   authView,
   authError,
   authMessage,
@@ -58,6 +63,7 @@ export default function AuthPage({
               <p className="small">Chargement de la session…</p>
             </div>
           </div>
+          <LoginAppVersion appVersion={appVersion} />
         </div>
       </div>
     );
@@ -142,6 +148,7 @@ export default function AuthPage({
           {authView !== "request" && <Button disabled={pending} type="button" variant="secondary" onClick={() => switchView("request")}>Création d’un compte</Button>}
           {authView !== "forgot" && authView !== "request" && <Button disabled={pending} type="button" variant="secondary" onClick={() => switchView("forgot")}>Mot de passe perdu</Button>}
         </div>
+        <LoginAppVersion appVersion={appVersion} />
       </div>
     </div>
   );
