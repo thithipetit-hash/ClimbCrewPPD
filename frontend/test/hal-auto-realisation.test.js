@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getRealisationMode, isSuccessfulLeadRealisation, isSuccessfulRealisation, normalizeRealisationCriterion, normalizeRealisationMode } from "../../shared/realisation-mode.js";
+import { getRealisationMode, getRealisationWeight, isSuccessfulLeadRealisation, isSuccessfulRealisation, normalizeRealisationCriterion, normalizeRealisationMode } from "../../shared/realisation-mode.js";
 
 test("HAL regression: mode-trim", () => {
   assert.equal(normalizeRealisationMode("  EN_TETE  "), "en_tete");
@@ -32,4 +32,8 @@ test("HAL regression: lead-route-restriction", () => {
 
 test("HAL regression: project-not-success", () => {
   assert.equal(isSuccessfulRealisation({"styleRealisation":"projet"}), false);
+});
+
+test("HAL regression: top-rope-weight", () => {
+  assert.equal(getRealisationWeight({"modeRealisation":"moulinette","styleRealisation":"flash"}), 0.85);
 });
