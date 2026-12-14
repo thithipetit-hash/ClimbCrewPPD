@@ -24,10 +24,20 @@ export async function saveOfflineCapableRealisation({ storage, accountId, realis
   return { pending: true };
 }
 export async function synchronizePendingRealisations({ storage, accountId, request, isActive, onSaved }) {
+  let validationError;
   for (const payload of pendingRealisations(storage, accountId)) {
     if (!isActive()) return;
-    const saved = await request("/realisations", { method: "POST", body: JSON.stringify(payload) });
+    let saved;
+    try {
+      saved = await request("/realisations", { method: "POST", body: JSON.stringify(payload) });
+    } catch (error) {
+      // Une erreur de validation ne concerne que cette réalisation. La conserver et signaler le refus après le lot.
+      if (error.status !== 400 && error.status !== 422) throw error;
+      validationError ??= error;
+      continue;
+    }
     removePendingRealisation(storage, accountId, payload.id);
     if (isActive()) onSaved(saved);
   }
+  if (validationError) throw validationError;
 }

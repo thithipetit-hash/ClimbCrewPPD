@@ -118,7 +118,7 @@ async function performApiFetch(path, options = {}) {
     },
   });
   if (!response.ok) {
-    throw new Error(await responseErrorMessage(response));
+    throw Object.assign(new Error(await responseErrorMessage(response)), { status: response.status });
   }
   if (response.status === 204) return null;
   return response.json();
