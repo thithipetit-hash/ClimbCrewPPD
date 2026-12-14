@@ -45,6 +45,12 @@ export function getSessionParticipantIds(session) {
   return [...new Set(normalizedParticipantIds(session))];
 }
 
+/**
+ * Effectif réel, inscriptions dans leur ordre d'origine puis responsable désigné
+ * par le statut de la séance; un identifiant ne compte qu'une fois.
+ * @param {{status?: string, participantIds?: (string | number | null)[], encadrantId?: string | number | null, encadrant_id?: string | number | null, referentId?: string | number | null, referent_id?: string | number | null} | null} session
+ * @returns {string[]}
+ */
 export function getSessionAttendanceIds(session) {
   const participantIds = normalizedParticipantIds(session);
   const role = getSessionSupervisorRole(session?.status);

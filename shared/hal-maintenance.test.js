@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { formatPassportLabel } from "./passports.js";
 import { getDefaultSessionStatus } from "./session-default-status.js";
+import { getSessionAttendanceIds } from "./session-rules.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -18,4 +19,10 @@ test("session: impossible dates never become supervised slots", () => {
   assert.equal(getDefaultSessionStatus("2026-09-01", "midi"), "encadree");
   assert.equal(getDefaultSessionStatus("2026-09-03", "midi"), "encadree");
   assert.equal(getDefaultSessionStatus("2026-09-03", "soir"), "libre");
+});
+
+test("attendance: preserve order, deduplicate and add only matching supervisor", () => {
+  assert.deepEqual(getSessionAttendanceIds({status:"encadree",participantIds:[2,1,2,null],encadrant_id:3,referentId:"r"}), ["2","1","3"]);
+  assert.deepEqual(getSessionAttendanceIds({status:"libre",participantIds:["r","p"],referentId:"r",encadrantId:"e"}), ["r","p"]);
+  assert.deepEqual(getSessionAttendanceIds(null), []);
 });
