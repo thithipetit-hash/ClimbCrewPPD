@@ -8,6 +8,7 @@ import { getCookie } from "../backend/security/runtime-helpers.js";
 import { buildCsv } from "../frontend/src/lib/csv.js";
 
 
+
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
     assert.equal(formatPassportLabel(value), value);
@@ -68,4 +69,15 @@ test("CPR: canonical dates break score ties and keep one ascent per route", () =
   });
   assert.deepEqual(result.timeline.map(item=>item.id),["other","new"]);
   assert.equal(result.averageIndex,1);
+});
+
+test("CPR: malformed rows cannot break an otherwise valid collection", () => {
+  const valid = {id:"ok",voieId:"v1",dateRealisation:"2026-11-20",createdAt:"2026-11-20T12:00:00Z"};
+  const rows = [null, 4, "bad", [], valid];
+  const options = {realisations:rows,routesById:{v1:{cotationReference:"5a"}},grades:["4a","5a"],isSuccessful:()=>true,now:Date.parse("2026-12-01")};
+  assert.deepEqual(filterCprRealisations(rows), [valid]);
+  assert.deepEqual(filterCprRealisations(rows,"2026-11-01T00:00:00Z"), [valid]);
+  assert.deepEqual(calculateCpr(options).timeline.map(row=>row.id),["ok"]);
+  const clean = [valid];
+  assert.equal(filterCprRealisations(clean),clean);
 });
