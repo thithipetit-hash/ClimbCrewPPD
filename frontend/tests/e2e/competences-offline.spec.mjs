@@ -89,3 +89,25 @@ test("une lecture partielle en ligne ne pollue pas le cache des ressources compl
   });
   expect(result).toEqual({ status: 206, bytes: 16, cached: false, full: 200 });
 });
+
+test("un cache indisponible ou saturé laisse les ressources en ligne accessibles", async ({ page, context }) => {
+  await page.goto("/competences/hors-ligne");
+  await expect(page.getByText(/Bibliothèque préparée pour une consultation sans réseau/i)).toBeVisible({ timeout: 20_000 });
+  const worker = context.serviceWorkers().find(item => new URL(item.url()).pathname === "/competences-sw.js");
+  expect(worker).toBeDefined();
+
+  // Simuler les erreurs uniquement dans le service worker de ce contexte Chromium isolé.
+  await worker.evaluate(() => {
+    Cache.prototype.put = async () => { throw new DOMException("Cache plein", "QuotaExceededError"); };
+  });
+  const readImage = path => page.evaluate(async url => {
+    const response = await fetch(url);
+    return [response.status, response.headers.get("content-type")];
+  }, path);
+  expect(await readImage("/assets/competences-ffme/check-01.jpg")).toEqual([200, "image/jpeg"]);
+
+  await worker.evaluate(() => {
+    CacheStorage.prototype.open = async () => { throw new DOMException("Cache indisponible", "InvalidStateError"); };
+  });
+  expect(await readImage("/assets/competences-ffme/check-02.jpg")).toEqual([200, "image/jpeg"]);
+});

@@ -80,12 +80,24 @@ self.addEventListener("fetch", (event) => {
 
   if (path.startsWith("/assets/") || path === "/site.webmanifest" || path === "/app-icon-32.png") {
     event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const found = await cache.match(request, { ignoreSearch: true });
-      if (found) return found;
+      let cache;
+      try {
+        cache = await caches.open(CACHE_NAME);
+        const found = await cache.match(request, { ignoreSearch: true });
+        if (found) return found;
+      } catch (error) {
+        console.warn("Lecture du cache de la bibliothèque indisponible.", error.name);
+        return fetch(request);
+      }
       const response = await fetch(request);
       // Cache.put refuse les réponses partielles (206), qui restent lisibles sur le réseau.
-      if (response.status === 200 && response.type === "basic") await cache.put(request, response.clone());
+      if (response.status === 200 && response.type === "basic") {
+        try {
+          await cache.put(request, response.clone());
+        } catch (error) {
+          console.warn("Ressource de la bibliothèque non mise en cache.", error.name);
+        }
+      }
       return response;
     })());
   }
