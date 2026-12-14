@@ -10,6 +10,9 @@ import { buildCsv } from "../frontend/src/lib/csv.js";
 
 import { rankCprProgress } from "./monthly-cpr.js";
 import { compactUserDataColumnWidth as hal_own_lookup_9a347b74dcd18e } from "../frontend/src/lib/user-data-management.js";
+import * as halDomain from "../frontend/src/lib/domain.js";
+import * as halDomainStats from "../frontend/src/lib/domain-statistics.js";
+import * as halDomainFormat from "../frontend/src/lib/domain-format.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -97,4 +100,9 @@ test("HAL own-lookup-9a347b74dcd18e: inherited keys use the declared fallback", 
     assert.equal(hal_own_lookup_9a347b74dcd18e(key), "6%");
   }
   assert.equal(hal_own_lookup_9a347b74dcd18e("nom"), "8%");
+});
+
+test("domain facade preserves statistics and formatting exports", () => {
+  for (const name of Object.keys(halDomainStats)) assert.equal(halDomain[name], halDomainStats[name]);
+  for (const name of Object.keys(halDomainFormat)) assert.equal(halDomain[name], halDomainFormat[name]);
 });
