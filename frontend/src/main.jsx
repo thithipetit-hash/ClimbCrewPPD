@@ -40,6 +40,11 @@ async function offlineLibraryStatus() {
 
 function OfflineCompetences() {
   const [status, setStatus] = React.useState(preparing);
+  const reportOfflineFailure = React.useCallback(() => {
+    setStatus(current => current === preparing
+      ? "Préparation hors ligne impossible. Les fiches restent accessibles en ligne. Rechargez la page pour réessayer."
+      : current);
+  }, []);
 
   React.useEffect(() => {
     if (!("serviceWorker" in navigator) || !("caches" in window)) {
@@ -75,7 +80,7 @@ function OfflineCompetences() {
         <a href="/">Retour à l’application (connexion nécessaire)</a>
       </header>
       <main className="competences-autonomous-main">
-        <Competences accountId="autonome" standalone />
+        <Competences accountId="autonome" standalone onOfflineFailure={reportOfflineFailure} />
       </main>
     </>
   );

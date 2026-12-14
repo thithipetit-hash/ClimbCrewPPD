@@ -143,3 +143,31 @@ test("la page de connexion ne précharge pas la bibliothèque hors ligne", async
   await expect(page.getByText(/Bibliothèque préparée pour une consultation sans réseau/i)).toBeVisible({ timeout: 20_000 });
   expect(await page.evaluate(() => window.workerRegistrations)).toContain("/competences-sw.js");
 });
+
+test("un refus du navigateur interrompt le statut de préparation sans masquer les fiches", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.serviceWorker.register = () => Promise.reject(new DOMException("Refus simulé", "SecurityError"));
+  });
+  await page.goto("/competences/hors-ligne");
+  await expect(page.locator(".competences-autonomous-header [role=status]"))
+    .toContainText("Préparation hors ligne impossible");
+  await expect(page.locator(".competence-resource")).toHaveCount(12);
+  await page.getByRole("button", { name: "Lire la fiche intégrée" }).first().click();
+  await expect(page.locator(".ffme-native-reader .ffme-html-text").first()).toBeVisible();
+});
+
+test("une installation interrompue après enregistrement signale l’échec hors ligne", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.serviceWorker.register = async () => {
+      const installing = Object.assign(new EventTarget(), { state: "installing" });
+      setTimeout(() => {
+        installing.state = "redundant";
+        installing.dispatchEvent(new Event("statechange"));
+      }, 0);
+      return { installing };
+    };
+  });
+  await page.goto("/competences/hors-ligne");
+  await expect(page.locator(".competences-autonomous-header [role=status]"))
+    .toContainText("Préparation hors ligne impossible");
+});
