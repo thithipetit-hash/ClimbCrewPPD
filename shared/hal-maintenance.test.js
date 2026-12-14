@@ -8,6 +8,7 @@ import { getCookie } from "../backend/security/runtime-helpers.js";
 import { buildCsv } from "../frontend/src/lib/csv.js";
 
 
+import { rankCprProgress } from "./monthly-cpr.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -80,4 +81,12 @@ test("CPR: malformed rows cannot break an otherwise valid collection", () => {
   assert.deepEqual(calculateCpr(options).timeline.map(row=>row.id),["ok"]);
   const clean = [valid];
   assert.equal(filterCprRealisations(clean),clean);
+});
+
+test("monthly CPR: tied scores share rank and input remains unchanged", () => {
+  const entries = [{participantId:"b",delta:2},{participantId:"c",delta:1},{participantId:"a",delta:2}];
+  const original = JSON.stringify(entries);
+  assert.deepEqual(rankCprProgress(entries).map(({participantId,rank})=>[participantId,rank]),[["a",1],["b",1],["c",3]]);
+  assert.equal(JSON.stringify(entries),original);
+  assert.deepEqual(rankCprProgress([]),[]);
 });
