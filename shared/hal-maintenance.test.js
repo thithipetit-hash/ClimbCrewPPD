@@ -21,6 +21,7 @@ import * as halBackup from "../backend/backup-service.js";
 import * as halBackupNames from "../backend/backup-filenames.js";
 import * as halChat from "../backend/chat-routes.js";
 import * as halChatHelpers from "../backend/chat-message-helpers.js";
+import * as halRealisationInputs from "../backend/realisation-input-helpers.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -143,4 +144,11 @@ test("chat helpers preserve attachment and reply contracts", () => {
   assert.equal(halChatHelpers.chatAttachmentType(Buffer.from("89504e470d0a1a0a","hex")),"image/png");
   assert.equal(halChatHelpers.decodeHeader("a%0Ab%0D"),"ab");
   assert.equal(halChatHelpers.publicMessageRow({id:42,attachmentName:"test.png"}).attachmentUrl,"/chat/messages/42/attachment");
+});
+
+test("realisation video input keeps ownership and normalization checks", async () => {
+  assert.deepEqual(halRealisationInputs.normalizeVideoUrls([" a ","a",""]),["a"]);
+  assert.throws(() => halRealisationInputs.normalizeVideoUrls("bad"), {status:400});
+  await assert.rejects(halRealisationInputs.assertVideoUrlsBelongToRoute({query:async()=>({rowCount:1,rows:[{video_urls:["a"]}]})},"r",["b"]),{status:400});
+  assert.equal(halRealisationInputs.rowToIntegrityCandidate({chute:true,assureur_id:"old"},{chute:false},"p").assureurId,"");
 });
