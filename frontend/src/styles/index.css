@@ -909,10 +909,6 @@ button:not(.danger):not(.secondary):not(.ghost),
    Correctifs ponctuels (issues historiques, conservés tels quels)
    ========================================================================== */
 
-/* Issue #11 — la version ne doit plus être visible sur la page d’accueil / connexion. */
-.auth-card > .small:last-child {
-  display: none !important;
-}
 
 /* Issue #13 — ergonomie de la page de demande d’accès. */
 .auth-card .issue13-password-policy-input {
