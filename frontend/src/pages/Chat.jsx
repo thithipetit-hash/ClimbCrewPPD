@@ -1,4 +1,5 @@
 import React from "react";
+import { createChatMessageLoader, startChatPolling } from "../lib/chat-message-loader.js";
 import { API_BASE, apiFetch, apiUpload } from "../lib/api.js";
 import { customAvatarSource } from "../lib/custom-avatar.js";
 import { AVATAR_OPTIONS } from "../components/ProfileGecko.jsx";
@@ -14,6 +15,7 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
   const [text, setText] = React.useState("");
   const [error, setError] = React.useState("");
   const [feedback, setFeedback] = React.useState("");
+  const [refreshError, setRefreshError] = React.useState("");
   const [pollQuestion, setPollQuestion] = React.useState("");
   const [pollOptions, setPollOptions] = React.useState("Oui;Non");
   const [editingMessage, setEditingMessage] = React.useState(null);
@@ -29,94 +31,96 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
   const [reactionDetails, setReactionDetails] = React.useState(null);
   const bottomRef = React.useRef(null);
   const fileRef = React.useRef(null);
+  const composerWriteInFlight = React.useRef(false);
   const participantsById = React.useMemo(
     () => Object.fromEntries(participants.map((participant) => [String(participant.id), participant])),
     [participants],
   );
 
-  const loadMessages = React.useCallback(async () => {
+  const loadMessages = React.useMemo(() => createChatMessageLoader(async (signal, isCurrent) => {
     try {
-      const data = await apiFetch("/chat/messages");
+      const data = await apiFetch("/chat/messages", { signal });
+      signal.throwIfAborted();
+      if (!isCurrent()) return;
       setMessages(Array.isArray(data) ? data : []);
-      setError("");
+      setRefreshError("");
     } catch (err) {
-      setError(String(err.message || err));
+      setRefreshError(signal.aborted ? "Le chargement du chat a expir\u00e9. R\u00e9essayez." : String(err.message || err));
     }
-  }, []);
+  }), []);
 
-  React.useEffect(() => {
-    void loadMessages();
-    const timer = window.setInterval(() => void loadMessages(), 5000);
-    return () => window.clearInterval(timer);
-  }, [loadMessages]);
+  React.useEffect(() => startChatPolling(loadMessages, document, window), [loadMessages]);
 
   React.useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
+  function acknowledgeWrite(message) {
+    setFeedback(message);
+    void loadMessages({ refreshAfterCurrent: true });
+  }
+
+  async function submitComposerWrite(write, successMessage) {
+    composerWriteInFlight.current = true;
+    setSending(true);
+    setError("");
+    try {
+      await write();
+      setText("");
+      acknowledgeWrite(successMessage);
+    } catch (err) {
+      setError(String(err.message || err));
+    } finally {
+      composerWriteInFlight.current = false;
+      setSending(false);
+    }
+  }
+
   async function sendMessage(event) {
     event.preventDefault();
     const message = text.trim();
-    if (!message || sending) return;
-    try {
-      setSending(true);
-      setText("");
+    if (!message || composerWriteInFlight.current) return;
+    await submitComposerWrite(async () => {
       await apiFetch("/chat/messages", {
         method: "POST",
         body: JSON.stringify({ message, replyToId: replyTo?.id || null }),
       });
-      setReplyTo(null);
-      await loadMessages();
-      setFeedback("Message envoyé.");
-      setError("");
-    } catch (err) {
-      setText(message);
-      setError(String(err.message || err));
-    } finally {
-      setSending(false);
-    }
+      setReplyTo((current) => current === replyTo ? null : current);
+    }, "Message envoyé.");
   }
 
   async function shareFile(event) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || sending) return;
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = "";
+    if (composerWriteInFlight.current) {
+      setError("Un envoi est en cours. Sélectionnez de nouveau le fichier une fois l’envoi terminé.");
+      return;
+    }
     if (file.size > 10 * 1024 * 1024) {
       setError("Fichier trop volumineux. Maximum 10 Mo.");
       return;
     }
-    try {
-      setSending(true);
-      const message = text.trim();
-      setText("");
-      await apiUpload("/chat/messages/attachment", file, {
-        headers: { "X-Chat-Message": encodeURIComponent(message) },
-      });
-      await loadMessages();
-      setFeedback("Fichier partagé.");
-      setError("");
-    } catch (err) {
-      setError(String(err.message || err));
-    } finally {
-      setSending(false);
-    }
+    await submitComposerWrite(() => apiUpload("/chat/messages/attachment", file, {
+      headers: { "X-Chat-Message": encodeURIComponent(text.trim()) },
+    }), "Fichier partagé.");
   }
 
   async function toggleReaction(item, reaction) {
     const mine = (item.reactions || []).some((r) => String(r.participantId) === String(myParticipantId) && r.reaction === reaction);
+    setError("");
     try {
       await apiFetch(`/chat/messages/${item.id}/reactions`, {
         method: mine ? "DELETE" : "POST",
         body: JSON.stringify({ reaction }),
       });
-      await loadMessages();
       const isRealisationKudo = reaction === "👍" && item.eventType === "realisation" && item.eventRef;
-      setFeedback(
+      acknowledgeWrite(
         isRealisationKudo
           ? (mine ? "Kudo retiré de la réalisation." : "Kudo enregistré sur la réalisation.")
           : (mine ? "Réaction retirée." : "Réaction ajoutée."),
       );
-      setError("");
     } catch (err) {
       setError(String(err.message || err));
     }
@@ -142,15 +146,14 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
   async function saveEditedMessage() {
     const message = String(editingMessage?.message || "").trim();
     if (!editingMessage?.id || !message) return;
+    setError("");
     try {
       await apiFetch(`/chat/messages/${editingMessage.id}`, {
         method: "PATCH",
         body: JSON.stringify({ message }),
       });
       setEditingMessage(null);
-      setFeedback("Message modifié.");
-      setError("");
-      await loadMessages();
+      acknowledgeWrite("Message modifié.");
     } catch (err) {
       setError(String(err.message || err));
     }
@@ -162,12 +165,11 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
 
   async function confirmDeleteMessage() {
     if (!deleteCandidate?.id) return;
+    setError("");
     try {
       await apiFetch(`/chat/messages/${deleteCandidate.id}`, { method: "DELETE" });
       setDeleteCandidate(null);
-      setFeedback("Message supprimé.");
-      setError("");
-      await loadMessages();
+      acknowledgeWrite("Message supprimé.");
     } catch (err) {
       setError(String(err.message || err));
     }
@@ -175,14 +177,13 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
 
   async function togglePin(item) {
     if (!canPin) return;
+    setError("");
     try {
       await apiFetch(`/chat/messages/${item.id}/pin`, {
         method: "POST",
         body: JSON.stringify({ pinned: !item.pinned }),
       });
-      setFeedback(item.pinned ? "Message désépinglé." : "Message épinglé.");
-      setError("");
-      await loadMessages();
+      acknowledgeWrite(item.pinned ? "Message désépinglé." : "Message épinglé.");
     } catch (err) {
       setError(String(err.message || err));
     }
@@ -195,6 +196,7 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
       setError("Renseignez une question et au moins deux réponses séparées par des points-virgules.");
       return;
     }
+    setError("");
     try {
       await apiFetch("/chat/polls", {
         method: "POST",
@@ -203,23 +205,20 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
       setPollQuestion("");
       setPollOptions("Oui;Non");
       setShowPoll(false);
-      setFeedback("Sondage créé.");
-      setError("");
-      await loadMessages();
+      acknowledgeWrite("Sondage créé.");
     } catch (err) {
       setError(String(err.message || err));
     }
   }
 
   async function vote(item, optionId) {
+    setError("");
     try {
       await apiFetch(`/chat/messages/${item.id}/poll-vote`, {
         method: "POST",
         body: JSON.stringify({ optionId }),
       });
-      setFeedback("Vote enregistré.");
-      setError("");
-      await loadMessages();
+      acknowledgeWrite("Vote enregistré.");
     } catch (err) {
       setError(String(err.message || err));
     }
@@ -280,6 +279,7 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
         </div>
       </div>
       {error && <div className="muted-box" role="alert">{error}</div>}
+      {refreshError && <div className="muted-box" role="alert">Actualisation du chat : {refreshError}</div>}
       {feedback && <div className="small success" role="status">{feedback}</div>}
       <div className="chat-toolbar">
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher…" aria-label="Rechercher dans le chat" />
@@ -355,7 +355,7 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
       {showEmoji && (
         <div className="chat-emoji-picker" aria-label="Choisir un emoji">
           {EMOJIS.map((emoji) => (
-            <button type="button" key={emoji} onClick={() => setText((value) => value + emoji)}>{emoji}</button>
+            <button type="button" key={emoji} disabled={sending} onClick={() => setText((value) => value + emoji)}>{emoji}</button>
           ))}
         </div>
       )}
@@ -369,8 +369,16 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
         onCancel={() => setDeleteCandidate(null)}
       />
       <form className="chat-composer" onSubmit={sendMessage}>
-        <button type="button" className="chat-tool-button" onClick={() => setShowEmoji((value) => !value)} aria-label="Emoji">😊</button>
-        <button type="button" className="chat-tool-button" onClick={() => fileRef.current?.click()} aria-label="Partager une image ou un fichier">📎</button>
+        <button type="button" className="chat-tool-button" disabled={sending} onClick={() => setShowEmoji((value) => !value)} aria-label="Emoji">😊</button>
+        <button
+          type="button"
+          className="chat-tool-button"
+          onClick={() => {
+            if (!composerWriteInFlight.current) fileRef.current?.click();
+          }}
+          disabled={sending}
+          aria-label="Partager une image ou un fichier"
+        >📎</button>
         <input
           ref={fileRef}
           type="file"
@@ -380,6 +388,7 @@ export default function Chat({ myParticipantId, participants = [], canPin = fals
         />
         <input
           value={text}
+          readOnly={sending}
           onChange={(event) => setText(event.target.value)}
           maxLength={2000}
           placeholder="Message"
