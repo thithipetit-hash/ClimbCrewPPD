@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../lib/api.js";
-import { pendingRealisations, saveOfflineCapableRealisation, synchronizePendingRealisations } from "../lib/offline-realisations.js";
+import { inspectPendingRealisations, saveOfflineCapableRealisation, synchronizePendingRealisations } from "../lib/offline-realisations.js";
 
 export function useOfflineRealisations({ authUser, setState }) {
   const accountId = authUser?.id;
@@ -18,7 +18,13 @@ export function useOfflineRealisations({ authUser, setState }) {
     let active = true;
     let running = false;
     const refresh = () => {
-      try { if (active) setCount(pendingRealisations(window.localStorage, accountId).length); }
+      try {
+        const { pending, corrupted } = inspectPendingRealisations(window.localStorage, accountId);
+        if (active) {
+          setCount(pending.length + corrupted);
+          if (corrupted) setError((previous) => previous || "Des r\u00e9alisations locales illisibles sont conserv\u00e9es sur cet appareil.");
+        }
+      }
       catch { if (active) setError("Stockage local indisponible."); }
     };
     const retry = async () => {
