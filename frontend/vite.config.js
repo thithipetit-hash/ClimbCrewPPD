@@ -2,12 +2,14 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { APP_VERSION_PATTERN } from "./src/lib/version.js";
 
 const rootVersionUrl = new URL("../VERSION", import.meta.url);
-const appVersion = String(process.env.VITE_APP_VERSION || "").trim()
-  || (existsSync(rootVersionUrl) ? readFileSync(rootVersionUrl, "utf8").trim() : "");
+const appVersion = existsSync(rootVersionUrl)
+  ? readFileSync(rootVersionUrl, "utf8").trim()
+  : String(process.env.VITE_APP_VERSION || "").trim();
 
-if (!/^\d{6}\.\d{3}$/.test(appVersion)) {
+if (!APP_VERSION_PATTERN.test(appVersion)) {
   throw new Error("VITE_APP_VERSION ou VERSION racine doit fournir une version AAMMJJ.NNN valide.");
 }
 
