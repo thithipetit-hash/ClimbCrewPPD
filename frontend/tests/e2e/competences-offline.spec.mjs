@@ -111,3 +111,18 @@ test("un cache indisponible ou saturé laisse les ressources en ligne accessible
   });
   expect(await readImage("/assets/competences-ffme/check-02.jpg")).toEqual([200, "image/jpeg"]);
 });
+
+test("la bibliothèque avertit si un PDF manque dans le cache de la version courante", async ({ page }) => {
+  await page.goto("/competences/hors-ligne");
+  const status = page.locator(".competences-autonomous-header [role=status]");
+  await expect(status).toContainText("Bibliothèque préparée", { timeout: 20_000 });
+  const removed = await page.evaluate(async () => {
+    const { version } = await (await fetch("/deployment-version.json")).json();
+    const cache = await caches.open(`climbcrew-competences-shell-${version}`);
+    return cache.delete("/assets/competences-ffme/lecture.pdf");
+  });
+  expect(removed).toBe(true);
+  await page.reload();
+  await expect(status).toContainText("Bibliothèque hors ligne incomplète");
+  await expect(page.locator(".competence-resource")).toHaveCount(12);
+});
