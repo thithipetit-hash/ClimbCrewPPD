@@ -63,6 +63,7 @@ import { EMPTY_APP_DATA, useAppBusinessState } from "./hooks/useAppBusinessState
 import { useAppUiState } from "./hooks/useAppUiState.js";
 import { useAppliedTheme } from "./hooks/useAppliedTheme.js";
 import { useAuthState } from "./hooks/useAuthState.js";
+import { useOfflineRealisations } from "./hooks/useOfflineRealisations.js";
 import { useAppBootstrap } from "./hooks/useAppBootstrap.js";
 import { useParticipantEditorState } from "./hooks/useParticipantEditorState.js";
 import { useRouteEditorState } from "./hooks/useRouteEditorState.js";
@@ -761,6 +762,7 @@ function App() {
     onError: setSyncMessage,
   });
 
+  const offlineRealisations = useOfflineRealisations({ authUser: USE_API ? authUser : null, setState });
   const realisationSubmitInFlight = React.useRef(false);
 
   async function addRealisation(confirmedWarnings = false) {
@@ -802,8 +804,10 @@ function App() {
     realisationSubmitInFlight.current = true;
     setRealisationSaving(true);
     try {
-      const savedRealisation = await persistRealisationToApi(realisation);
-      setState((prev) => ({ ...prev, realisations: [...prev.realisations, savedRealisation || realisation] }));
+      const result = USE_API
+        ? await offlineRealisations.save(realisation)
+        : { saved: await persistRealisationToApi(realisation) };
+      if (result.saved) setState((prev) => ({ ...prev, realisations: [...prev.realisations.filter((item) => item.id !== result.saved.id), result.saved] }));
       rememberQrBelayer(newRealisation);
       setNewRealisation((prev) => ({
         ...prev,
@@ -818,7 +822,7 @@ function App() {
         scanQr: false,
       }));
       setRealisationModalRouteId(null);
-      setConfirmationMessage("Réalisation enregistrée.");
+      setConfirmationMessage(result.pending ? "Réalisation enregistrée sur cet appareil · synchronisation en attente." : "Réalisation enregistrée.");
     } catch (error) {
       setSyncMessage(`Erreur : ${String(error.message || error)}`);
     } finally {
@@ -1299,6 +1303,13 @@ async function handleThemePreferenceChange(nextTheme) {
     </div>
   </div>
 
+        {offlineRealisations.count > 0 && (
+          <div className="muted-box" role="status">
+            {offlineRealisations.count} réalisation(s) en attente de synchronisation sur cet appareil.
+            {offlineRealisations.error && <p role="alert">{offlineRealisations.error}</p>}
+            <button type="button" disabled={offlineRealisations.syncing} onClick={offlineRealisations.retry}>Synchroniser</button>
+          </div>
+        )}
         {tab === "inscriptions" && (
           <Inscriptions
             viewMode={viewMode}

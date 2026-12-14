@@ -99,6 +99,7 @@ async function fetchWithReadableErrors(url, options) {
     if (error?.name === "AbortError") throw error;
     const networkError = new Error("Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.");
     networkError.cause = error;
+    networkError.isNetworkError = true;
     throw networkError;
   }
 }

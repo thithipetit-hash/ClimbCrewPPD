@@ -1,0 +1,67 @@
+import { useEffect, useRef, useState } from "react";
+import { apiFetch } from "../lib/api.js";
+import { pendingRealisations, saveOfflineCapableRealisation, synchronizePendingRealisations } from "../lib/offline-realisations.js";
+
+export function useOfflineRealisations({ authUser, setState }) {
+  const accountId = authUser?.id;
+  const [count, setCount] = useState(0);
+  const [error, setError] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const retryRef = useRef(() => {});
+  const refreshRef = useRef(() => {});
+
+  useEffect(() => {
+    setCount(0);
+    setError("");
+    setSyncing(false);
+    if (!accountId) return;
+    let active = true;
+    let running = false;
+    const refresh = () => {
+      try { if (active) setCount(pendingRealisations(window.localStorage, accountId).length); }
+      catch { if (active) setError("Stockage local indisponible."); }
+    };
+    const retry = async () => {
+      if (!active || running || !navigator.onLine) return;
+      running = true;
+      setSyncing(true);
+      setError("");
+      try {
+        await synchronizePendingRealisations({
+          storage: window.localStorage, accountId, request: apiFetch, isActive: () => active,
+          onSaved: (saved) => setState((previous) => ({
+            ...previous, realisations: [...previous.realisations.filter((item) => item.id !== saved.id), saved],
+          })),
+        });
+      } catch (caught) {
+        if (active) setError(caught.message || "Synchronisation impossible.");
+      } finally {
+        running = false;
+        if (active) { refresh(); setSyncing(false); }
+      }
+    };
+    retryRef.current = retry;
+    refreshRef.current = refresh;
+    refresh();
+    void retry();
+    window.addEventListener("online", retry);
+    window.addEventListener("storage", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("online", retry);
+      window.removeEventListener("storage", refresh);
+      retryRef.current = () => {};
+      refreshRef.current = () => {};
+    };
+  }, [accountId, setState]);
+
+  async function save(realisation) {
+    if (!accountId) throw new Error("Connexion requise.");
+    const result = await saveOfflineCapableRealisation({
+      storage: window.localStorage, accountId, realisation, request: apiFetch, online: navigator.onLine,
+    });
+    refreshRef.current();
+    return result;
+  }
+  return { count, error, syncing, save, retry: () => void retryRef.current() };
+}
