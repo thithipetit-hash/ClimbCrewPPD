@@ -84,7 +84,8 @@ self.addEventListener("fetch", (event) => {
       const found = await cache.match(request, { ignoreSearch: true });
       if (found) return found;
       const response = await fetch(request);
-      if (response.ok && response.type === "basic") await cache.put(request, response.clone());
+      // Cache.put refuse les réponses partielles (206), qui restent lisibles sur le réseau.
+      if (response.status === 200 && response.type === "basic") await cache.put(request, response.clone());
       return response;
     })());
   }
