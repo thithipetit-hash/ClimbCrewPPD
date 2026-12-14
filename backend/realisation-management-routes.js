@@ -17,6 +17,23 @@ import {
   validateStoredVideoChunks,
 } from "./video-upload-policy.js";
 
+const REALISATION_RESPONSE_COLUMNS = `
+  id,
+  participant_id as "participantId",
+  session_id as "sessionId",
+  voie_id as "voieId",
+  date_realisation as "dateRealisation",
+  style_realisation as "styleRealisation",
+  commentaire,
+  cotation_proposee as "cotationProposee",
+  nb_essais as "nbEssais",
+  mode_realisation as "modeRealisation",
+  rating,
+  chute,
+  assureur_id as "assureurId",
+  video_urls as "videoUrls"
+`;
+
 function normalizeVideoUrls(value) {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) {
@@ -222,21 +239,7 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
           return res.status(400).json({ error: "Identifiant de synchronisation invalide." });
         }
         const existing = await client.query(
-          `select
-             id,
-             participant_id as "participantId",
-             session_id as "sessionId",
-             voie_id as "voieId",
-             date_realisation as "dateRealisation",
-             style_realisation as "styleRealisation",
-             commentaire,
-             cotation_proposee as "cotationProposee",
-             nb_essais as "nbEssais",
-             mode_realisation as "modeRealisation",
-             rating,
-             chute,
-             assureur_id as "assureurId",
-             video_urls as "videoUrls"
+          `select ${REALISATION_RESPONSE_COLUMNS}
            from realisations
            where id = $1`,
           [realisation.id],
@@ -250,12 +253,13 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
       await assertRealisationIntegrity({ pool: client, realisation, participantId });
       await assertVideoUrlsBelongToRoute(client, realisation.voieId, realisation.videoUrls);
 
-      await client.query(
+      const insertResult = await client.query(
         `
           insert into realisations (
             id, participant_id, session_id, voie_id, date_realisation, style_realisation,
             commentaire, cotation_proposee, nb_essais, mode_realisation, rating, chute, assureur_id, video_urls
           ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)
+          returning ${REALISATION_RESPONSE_COLUMNS}
         `,
         [
           realisation.id, realisation.participantId, realisation.sessionId, realisation.voieId,
@@ -301,7 +305,7 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
       } catch (chatError) {
         console.error("realisation chat event error:", chatError);
       }
-      res.json(realisation);
+      res.json(offlineReplay ? insertResult.rows[0] : realisation);
     } catch (error) {
       if (client) await client.query("rollback").catch(() => {});
       if (error.code === "40001" || error.code === "40P01") return res.status(409).json({ error: "Modification concurrente. Réessayez." });
