@@ -3,7 +3,7 @@ import { COMPETENCE_CATEGORIES, FFME_COMPETENCES } from "../lib/competences-ffme
 import { COMPETENCE_LESSONS } from "../lib/competences-lessons.js";
 import CompetencesPdfHtml from "../components/CompetencesPdfHtml.jsx";
 
-export default function Competences() {
+export default function Competences({ onOfflineFailure }) {
   const [openLessonId, setOpenLessonId] = React.useState(null);
   const [zoomedImage, setZoomedImage] = React.useState(null);
   const [zoomPercent, setZoomPercent] = React.useState(100);
@@ -12,10 +12,32 @@ export default function Competences() {
   // Le premier enregistrement télécharge les documents FFME pour la consultation hors ligne.
   React.useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/competences-sw.js").catch((error) => {
+    let mounted = true;
+    let worker;
+    function checkInstallation() {
+      if (worker.state === "redundant") onOfflineFailure?.();
+      if (worker.state === "activated" || worker.state === "redundant") {
+        worker.removeEventListener("statechange", checkInstallation);
+      }
+    }
+    navigator.serviceWorker.register("/competences-sw.js").then(registration => {
+      if (!mounted || !onOfflineFailure) return;
+      worker = registration.installing || registration.waiting || registration.active;
+      if (!worker) {
+        onOfflineFailure();
+        return;
+      }
+      worker.addEventListener("statechange", checkInstallation);
+      checkInstallation();
+    }).catch(error => {
       console.warn("Mode autonome non disponible :", error);
+      if (mounted) onOfflineFailure?.();
     });
-  }, []);
+    return () => {
+      mounted = false;
+      worker?.removeEventListener("statechange", checkInstallation);
+    };
+  }, [onOfflineFailure]);
 
   React.useEffect(() => {
     const dialog = imageDialogRef.current;
