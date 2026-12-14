@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatPassportLabel } from "./passports.js";
+import { getDefaultSessionStatus } from "./session-default-status.js";
 
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
@@ -8,4 +9,13 @@ test("passport: unknown and inherited keys remain text", () => {
   }
   assert.equal(formatPassportLabel("jaune"), "Jaune");
   assert.equal(formatPassportLabel(null), "Gris clair");
+});
+
+test("session: impossible dates never become supervised slots", () => {
+  assert.equal(getDefaultSessionStatus("2026-02-31", "midi"), "libre");
+  assert.equal(getDefaultSessionStatus("2026-04-31", "midi"), "libre");
+  assert.equal(getDefaultSessionStatus(null, "midi"), "libre");
+  assert.equal(getDefaultSessionStatus("2026-09-01", "midi"), "encadree");
+  assert.equal(getDefaultSessionStatus("2026-09-03", "midi"), "encadree");
+  assert.equal(getDefaultSessionStatus("2026-09-03", "soir"), "libre");
 });

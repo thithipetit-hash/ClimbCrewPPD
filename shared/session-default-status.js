@@ -9,6 +9,10 @@
  * leurs arborescences respectives.
  */
 export function getDefaultSessionStatus(date, slot) {
-  const day = new Date(`${date}T12:00:00`).getDay();
+  // Refuser les dates impossibles : Date peut normaliser un 31 février.
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return "libre";
+  const parsed = new Date(`${date}T12:00:00Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return "libre";
+  const day = parsed.getUTCDay();
   return slot === "midi" && (day === 2 || day === 4) ? "encadree" : "libre";
 }
