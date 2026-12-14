@@ -239,6 +239,23 @@ async function run() {
   await patchPhysical({ physicalProfilePublic: false });
   assert.equal("weightKg" in await readProfile(unlinked), false);
   await patchPhysical({ physicalProfilePublic: true });
+  const adminEdit = async (profilePublic, anneeNaissance = 1990) => {
+    const result = await jsonRequest(`/participants/${participantId}`, {
+      method: "PUT", cookies: admin.cookies, csrf: admin.csrf,
+      body: { ...createParticipant.payload, email: memberEmail, avatarId: "lynx", profilePublic, anneeNaissance },
+    });
+    assert.equal(result.response.status, 200, JSON.stringify(result.payload));
+  };
+  await adminEdit(true);
+  assert.equal((await readProfile(unlinked)).heightCm, 172);
+  await adminEdit(false);
+  await adminEdit(true);
+  assert.equal("heightCm" in await readProfile(unlinked), false, "le retour en public a réactivé le partage");
+  await patchPhysical({ physicalProfilePublic: true });
+  await adminEdit(true, new Date().getUTCFullYear() - 18);
+  await adminEdit(true);
+  assert.equal((await readProfile(member)).physicalProfilePublic, false);
+  await patchPhysical({ physicalProfilePublic: true });
   assert.equal((await patchPhysical({ profilePublic: false })).physicalProfilePublic, false);
   assert.equal((await readProfile(member)).heightCm, 172);
 
