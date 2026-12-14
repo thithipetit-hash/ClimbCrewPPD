@@ -7,6 +7,7 @@ import { filterCprRealisations, calculateCpr } from "./cpr.js";
 import { getCookie } from "../backend/security/runtime-helpers.js";
 import { buildCsv } from "../frontend/src/lib/csv.js";
 
+
 test("passport: unknown and inherited keys remain text", () => {
   for (const value of ["constructor", "__proto__", "toString", "inconnu"]) {
     assert.equal(formatPassportLabel(value), value);
@@ -52,4 +53,19 @@ test("CSV: neutralize formula markers following leading whitespace", () => {
     assert.equal(buildCsv(["cell"], [[value]]), "\uFEFF\"cell\"\r\n\"'" + value + "\"");
   }
   assert.equal(buildCsv(["cell"], [["  plain text"]]), "\uFEFF\"cell\"\r\n\"  plain text\"");
+});
+
+test("CPR: canonical dates break score ties and keep one ascent per route", () => {
+  const result = calculateCpr({
+    realisations: [
+      {id:"old",voieId:"v1",dateRealisation:"2026-11-18"},
+      {id:"new",voieId:"v1",dateRealisation:"2026-11-19"},
+      {id:"other",voieId:"v2",dateRealisation:"2026-11-20"},
+    ],
+    routesById:{v1:{cotationReference:"5a"},v2:{cotationReference:"5a"}},
+    grades:["4a","5a"],isSuccessful:()=>true,
+    now:Date.parse("2026-12-01"),maxRealisations:2,
+  });
+  assert.deepEqual(result.timeline.map(item=>item.id),["other","new"]);
+  assert.equal(result.averageIndex,1);
 });

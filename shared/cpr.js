@@ -14,6 +14,10 @@ export function filterCprRealisations(realisations, resetAt = null) {
   });
 }
 
+/**
+ * CPR : meilleures realisations par voie, avec dates civiles AAAA-MM-JJ.
+ * A score egal, la date civile la plus recente est prioritaire.
+ */
 export function calculateCpr({
   realisations,
   routesById,
