@@ -547,17 +547,18 @@ async function run() {
   });
   assert.equal(requestAccess.response.status, 200, JSON.stringify(requestAccess.payload));
   const pendingUser = await pool.query(
-    `select id, participant_id, status from users where lower(email) = lower($1)`,
+    `select id, participant_id, status, email_verified_at from users where lower(email) = lower($1)`,
     [unverifiedEmail],
   );
   assert.equal(pendingUser.rowCount, 1);
   assert.equal(pendingUser.rows[0].status, "pending");
-  assert.equal(pendingUser.rows[0].participant_id, null, "une fiche a été associée avant vérification e-mail");
+  assert.equal(pendingUser.rows[0].email_verified_at, null);
+  assert.equal(pendingUser.rows[0].participant_id, null, "une fiche a été associée lors de la demande");
   const prematureParticipant = await pool.query(
     `select id from participants where lower(trim(coalesce(login_email, email, ''))) = lower($1)`,
     [unverifiedEmail],
   );
-  assert.equal(prematureParticipant.rowCount, 0, "une fiche participant a été créée avant vérification e-mail");
+  assert.equal(prematureParticipant.rowCount, 0, "une fiche participant a été créée lors de la demande");
 
   const associationTargetEmail = `association-target-${Date.now()}@integration.test`;
   const associationTarget = await jsonRequest("/participants", {
@@ -622,58 +623,84 @@ async function run() {
   assert.equal(activatedAccount.rows[0].status, "active");
   assert.equal(String(activatedAccount.rows[0].participant_id), associationTargetId);
 
-  const staleEmail = `stale-${Date.now()}@integration.test`;
-  const oldTimestamp = "2026-08-10T10:00:00.000Z";
-  const staleParticipant = await pool.query(
-    `
-      insert into participants (
-        nom, prenom, email, login_email, passport, cotisation, ffme,
-        can_encadrer, can_referer, can_admin, avatar_id, crest_id,
-        profile_public, custom_avatar_image, created_at
-      ) values ('Obsolete','Auto',$1,$1,'sans',false,false,false,false,false,'gecko','cristal',true,'',$2)
-      returning id
-    `,
-    [staleEmail, oldTimestamp],
-  );
-  const stalePassword = await bcrypt.hash("Stale_Integration1!", 10);
-  const staleUser = await pool.query(
-    `
-      insert into users (
-        participant_id, email, prenom, nom, password_hash,
-        role, is_admin, status, created_at
-      ) values ($1,$2,'Auto','Obsolete',$3,'user',false,'pending',$4)
-      returning id
-    `,
-    [staleParticipant.rows[0].id, staleEmail, stalePassword, oldTimestamp],
-  );
-  await pool.query(
-    `insert into email_verification_tokens (user_id, token_hash, created_at, expires_at)
-     values ($1, $2, $3, $4)`,
-    [staleUser.rows[0].id, `stale-token-${Date.now()}`, oldTimestamp, "2026-08-17T10:00:00.000Z"],
-  );
+  const fixtureTimestamp = Date.now();
+  const oldTimestamp = new Date(fixtureTimestamp - 90 * 24 * 60 * 60 * 1000);
+  const historicalPasswordHash = await bcrypt.hash("Historical_Integration1!", 10);
+  const historicalPendingAccounts = [];
+  let expiredVerificationTokenId;
+  for (const withExpiredToken of [true, false]) {
+    const email = `historical-${withExpiredToken ? "with-token" : "no-token"}-${fixtureTimestamp}@integration.test`;
+    const { rows: [participant] } = await pool.query(
+      `
+        insert into participants (
+          nom, prenom, email, login_email, passport, cotisation, ffme,
+          can_encadrer, can_referer, can_admin, avatar_id, crest_id,
+          profile_public, custom_avatar_image, created_at
+        ) values ('Historique','Auto',$1,$1,'sans',false,false,false,false,false,'gecko','cristal',true,'',$2)
+        returning id
+      `,
+      [email, oldTimestamp],
+    );
+    const { rows: [user] } = await pool.query(
+      `
+        insert into users (
+          participant_id, email, prenom, nom, password_hash,
+          role, is_admin, status, created_at
+        ) values ($1,$2,'Auto','Historique',$3,'user',false,'pending',$4)
+        returning id
+      `,
+      [participant.id, email, historicalPasswordHash, oldTimestamp],
+    );
+    historicalPendingAccounts.push({ userId: user.id, participantId: participant.id });
+    if (withExpiredToken) {
+      const { rows: [token] } = await pool.query(
+        `insert into email_verification_tokens (user_id, token_hash, created_at, expires_at)
+         values ($1, $2, $3, $3::timestamptz + interval '7 days')
+         returning id`,
+        [user.id, `old-verification-token-${fixtureTimestamp}`, oldTimestamp],
+      );
+      expiredVerificationTokenId = token.id;
+    }
+  }
 
-  await pool.query(
+  const { rows: [expiredSession] } = await pool.query(
     `insert into user_sessions (user_id, token_hash, created_at, expires_at, revoked_at)
-     values ((select id from users where lower(email)=lower($1)), $2, '2026-07-01T10:00:00Z', '2026-07-08T10:00:00Z', null)`,
-    [memberEmail, `old-session-${Date.now()}`],
+     values ((select id from users where lower(email)=lower($1)), $2, $3, $3::timestamptz + interval '7 days', null)
+     returning id`,
+    [memberEmail, `old-session-${fixtureTimestamp}`, oldTimestamp],
   );
 
   const purge = await purgeExpiredSecurityData({
     pool,
     config: {
-      unverifiedAccountDays: 8,
       tokenDays: 7,
       sessionDays: 30,
     },
   });
-  assert.ok(purge.deletedUnverifiedAccounts >= 1, "le compte pending obsolète n'a pas été purgé");
-  assert.ok(purge.deletedHistoricalParticipants >= 1, "la fiche minimale historique n'a pas été purgée");
+  assert.ok(purge.deletedEmailVerificationTokens >= 1, "le jeton de vérification expiré n'a pas été purgé");
   assert.ok(purge.deletedSessions >= 1, "la session expirée ancienne n'a pas été purgée");
 
-  const staleUserAfter = await pool.query(`select id from users where lower(email)=lower($1)`, [staleEmail]);
-  const staleParticipantAfter = await pool.query(`select id from participants where id=$1`, [staleParticipant.rows[0].id]);
-  assert.equal(staleUserAfter.rowCount, 0);
-  assert.equal(staleParticipantAfter.rowCount, 0);
+  for (const { userId, participantId } of historicalPendingAccounts) {
+    const retainedAccount = await pool.query(
+      `select u.status, u.email_verified_at, u.approved_at, p.id as participant_id
+       from users u
+       join participants p on p.id = u.participant_id
+       where u.id = $1`,
+      [userId],
+    );
+    assert.deepEqual(retainedAccount.rows, [{
+      status: "pending",
+      email_verified_at: null,
+      approved_at: null,
+      participant_id: participantId,
+    }]);
+  }
+  const verificationTokenAfter = await pool.query(
+    "select id from email_verification_tokens where id = $1", [expiredVerificationTokenId],
+  );
+  const expiredSessionAfter = await pool.query("select id from user_sessions where id = $1", [expiredSession.id]);
+  assert.equal(verificationTokenAfter.rowCount, 0);
+  assert.equal(expiredSessionAfter.rowCount, 0);
   const secondSession = await login(memberEmail, memberPassword);
   const postAccount = (path, body) => jsonRequest(path, {
     method: "POST", cookies: member.cookies, csrf: member.csrf, body,
