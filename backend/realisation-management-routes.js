@@ -221,11 +221,30 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
           await client.query("rollback");
           return res.status(400).json({ error: "Identifiant de synchronisation invalide." });
         }
-        const existing = await client.query("select participant_id from realisations where id = $1", [realisation.id]);
+        const existing = await client.query(
+          `select
+             id,
+             participant_id as "participantId",
+             session_id as "sessionId",
+             voie_id as "voieId",
+             date_realisation as "dateRealisation",
+             style_realisation as "styleRealisation",
+             commentaire,
+             cotation_proposee as "cotationProposee",
+             nb_essais as "nbEssais",
+             mode_realisation as "modeRealisation",
+             rating,
+             chute,
+             assureur_id as "assureurId",
+             video_urls as "videoUrls"
+           from realisations
+           where id = $1`,
+          [realisation.id],
+        );
         if (existing.rowCount) {
           await client.query("rollback");
-          if (String(existing.rows[0].participant_id) !== String(participantId)) return res.status(409).json({ error: "Identifiant déjà utilisé." });
-          return res.json(realisation);
+          if (String(existing.rows[0].participantId) !== String(participantId)) return res.status(409).json({ error: "Identifiant déjà utilisé." });
+          return res.json(existing.rows[0]);
         }
       }
       await assertRealisationIntegrity({ pool: client, realisation, participantId });
