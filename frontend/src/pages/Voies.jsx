@@ -2,7 +2,7 @@ import React from "react";
 import Button from "../components/Button.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import RouteQrCode from "../components/RouteQrCode.jsx";
-import { API_BASE, apiFetch, apiUploadVideoInChunks } from "../lib/api.js";
+import { apiFetch, apiUploadVideoInChunks } from "../lib/api.js";
 import { REALISATIONS_PAGE_SIZE, fetchPaginatedCollection } from "../lib/bootstrap-data.js";
 import { GRADES, formatRouteName, getRouteCardStyle, normalizeRopeNumber } from "../lib/domain.js";
 import {
@@ -15,34 +15,7 @@ import {
 import { ROPE_NUMBERS, ROUTE_COLORS, ROUTE_TAGS } from "../lib/ui-config.js";
 import "../styles/route-realisation-filters.css";
 
-function parseVideoUrls(text) {
-  return [...new Set(String(text || "").split(/\r?\n/).map((value) => value.trim()).filter(Boolean))];
-}
-
-function playableVideoUrl(url) {
-  if (String(url || "").startsWith("/")) return `${API_BASE}${url}`;
-  return url;
-}
-
-function isLocalVideoUrl(url) {
-  return /^\/routes\/[^/]+\/videos\/[^/]+$/.test(String(url || ""));
-}
-
-function localVideoId(url) {
-  const match = String(url || "").match(/^\/routes\/[^/]+\/videos\/([^/]+)$/);
-  if (!match) return "";
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
-  }
-}
-
-function downloadableVideoUrl(url) {
-  const videoUrl = playableVideoUrl(url);
-  if (!isLocalVideoUrl(url)) return videoUrl;
-  return `${videoUrl}${videoUrl.includes("?") ? "&" : "?"}download=1`;
-}
+import { parseVideoUrls, playableVideoUrl, isLocalVideoUrl, localVideoId, downloadableVideoUrl } from "../lib/route-video-urls.js";
 
 export default function Voies({
   adminUnlocked,
