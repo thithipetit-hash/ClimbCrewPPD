@@ -24,7 +24,7 @@ async function menu(page) {
 async function api(page, path, method = "GET", data) {
   const cookies = await page.context().cookies();
   const csrf = cookies.find(c => c.name === "climbcrew_csrf")?.value;
-  return page.request.fetch("http://127.0.0.1:3100" + path, {
+  return page.request.fetch(base + "/api" + path, {
     method, data, headers: csrf ? { "X-CSRF-Token": csrf } : {},
   });
 }
