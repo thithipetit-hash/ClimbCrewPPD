@@ -1,6 +1,8 @@
-name: Non-régression fonctionnelle à la demande
+name: Non-régression fonctionnelle
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
   push:
     branches:
       - 'tests/on-demand/**'
