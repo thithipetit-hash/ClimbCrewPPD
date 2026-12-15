@@ -35,7 +35,15 @@ export default defineConfig({
   build: {
     rollupOptions: { plugins: [versionOfflineCache] },
   },
-  preview: { headers: localHeaders },
+  preview: {
+    headers: localHeaders,
+    // CI uses an isolated backend behind the same-origin API, like production.
+    ...(process.env.CLIMBCREW_TEST_API_TARGET === "http://127.0.0.1:3100" ? {
+      proxy: {
+        "/api": { target: "http://127.0.0.1:3100", changeOrigin: true },
+      },
+    } : {}),
+  },
   server: {
     headers: localHeaders,
     host: "0.0.0.0",
