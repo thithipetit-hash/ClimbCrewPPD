@@ -18,7 +18,7 @@ concurrency:
 jobs:
   verify_local_nginx:
     name: Vérifier Nginx PPD et un bloc local de 768 Kio
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    if: ${{ github.repository == 'thithipetit-hash/ClimbCrewPPD' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')) }}
     runs-on: self-hosted
     timeout-minutes: 5
 
@@ -31,17 +31,24 @@ jobs:
           DOMAIN="pre-climbcrew.dip-tcs.com"
           NGINX_DUMP="$(sudo nginx -T 2>&1)"
 
-          echo "=== Proxy Nginx local ==="
-          printf '%s\n' "$NGINX_DUMP" \
-            | grep -E '^(# configuration file |[[:space:]]*(server_name|proxy_pass|client_max_body_size)[[:space:]])' \
-            | head -n 250 || true
-
-          printf '%s\n' "$NGINX_DUMP" | grep -qE 'client_max_body_size[[:space:]]+55m;' || {
-            echo "ERROR: limite Nginx 55m absente."
-            exit 1
-          }
-          printf '%s\n' "$NGINX_DUMP" | grep -qE 'server_name[[:space:]]+[^;]*pre-climbcrew\.dip-tcs\.com[^;]*;' || {
-            echo "ERROR: domaine PPD absent de la configuration Nginx active."
+          # Inspect only the active configuration file declaring the dedicated PPD host.
+          PPD_CONFIG="$(printf '%s\n' "$NGINX_DUMP" | awk -v domain="$DOMAIN" '
+            /^# configuration file / { file=$0; sub(/^# configuration file /, "", file); sub(/:$/, "", file) }
+            $1 == "server_name" {
+              for (i=2; i<=NF; i++) {
+                name=$i; sub(/;$/, "", name)
+                if (name == domain) print file
+              }
+            }
+          ' | sort -u)"
+          test -n "$PPD_CONFIG" || { echo "ERROR: domaine PPD absent."; exit 1; }
+          test "$(printf '%s\n' "$PPD_CONFIG" | wc -l)" -eq 1 || { echo "ERROR: configuration PPD ambiguë."; exit 1; }
+          sudo test -f "$PPD_CONFIG"
+          # The deployed template has one dedicated server block; reject ambiguous files.
+          SERVER_COUNT="$(sudo awk '/^[[:space:]]*server[[:space:]]*\{/ { n++ } END { print n+0 }' "$PPD_CONFIG")"
+          test "$SERVER_COUNT" -eq 1 || { echo "ERROR: fichier PPD non dédié."; exit 1; }
+          sudo grep -qE '^[[:space:]]*client_max_body_size[[:space:]]+55m;' "$PPD_CONFIG" || {
+            echo "ERROR: limite Nginx 55m absente du fichier PPD."
             exit 1
           }
 
