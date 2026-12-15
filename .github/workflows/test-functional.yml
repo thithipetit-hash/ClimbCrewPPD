@@ -111,10 +111,12 @@ jobs:
       - name: Construire le frontend connecté
         working-directory: frontend
         env:
-          VITE_API_URL: http://127.0.0.1:3100
+          VITE_API_URL: /api
         run: npm run build
       - name: Tester les comptes réels dans Chromium
         working-directory: frontend
+        env:
+          CLIMBCREW_TEST_API_TARGET: http://127.0.0.1:3100
         run: |
           cp test/browser-fixtures/browser-auth.spec.mjs.txt test/browser-fixtures/browser-auth.spec.mjs
           cp test/browser-fixtures/browser-auth.config.mjs.txt test/browser-fixtures/browser-auth.config.mjs
