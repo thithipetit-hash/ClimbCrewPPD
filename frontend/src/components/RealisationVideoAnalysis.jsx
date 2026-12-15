@@ -1,4 +1,5 @@
 import React from "react";
+import { isLocalVideoUrl } from "../lib/route-video-urls.js";
 import Button from "./Button.jsx";
 import VideoTechnicalAnalysis from "./VideoTechnicalAnalysis.jsx";
 import { apiFetch, apiUploadVideoInChunks } from "../lib/api.js";
@@ -13,9 +14,6 @@ const VIDEO_TYPE_BY_EXTENSION = Object.freeze({
   mov: "video/quicktime",
 });
 
-function isLocalVideoUrl(url) {
-  return /^\/routes\/[^/]+\/videos\/[^/]+$/.test(String(url || ""));
-}
 
 function parseLocalVideoUrl(url) {
   const match = String(url || "").match(/^\/routes\/([^/]+)\/videos\/([^/]+)$/);
