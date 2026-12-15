@@ -20,6 +20,13 @@ export function availableCprMonths(now = new Date()) {
   return months.reverse();
 }
 
+/**
+ * Classement par progression decroissante, ex aequo au meme rang.
+ * Le tableau fourni reste inchange ; le departage technique est stable par identifiant.
+ * @template {{participantId: string | number, delta: number}} T
+ * @param {T[]} entries
+ * @returns {(T & {rank: number})[]}
+ */
 export function rankCprProgress(entries) {
   const sorted = [...entries].sort((a, b) => b.delta - a.delta
     || String(a.participantId).localeCompare(String(b.participantId), "en"));

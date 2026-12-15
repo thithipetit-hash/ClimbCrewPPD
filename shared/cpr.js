@@ -2,6 +2,9 @@ import { getRealisationModeWeight } from "./realisation-mode.js";
 
 /** Ignore les réalisations antérieures au dernier reset personnel du CPR. */
 export function filterCprRealisations(realisations, resetAt = null) {
+  if (!Array.isArray(realisations)) return [];
+  const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (realisations.some((value) => !isRecord(value))) realisations = realisations.filter(isRecord);
   if (!resetAt) return realisations;
   const resetTime = new Date(resetAt).getTime();
   if (!Number.isFinite(resetTime)) return realisations;
@@ -13,6 +16,10 @@ export function filterCprRealisations(realisations, resetAt = null) {
   });
 }
 
+/**
+ * CPR : meilleures realisations par voie, avec dates civiles AAAA-MM-JJ.
+ * A score egal, la date civile la plus recente est prioritaire.
+ */
 export function calculateCpr({
   realisations,
   routesById,

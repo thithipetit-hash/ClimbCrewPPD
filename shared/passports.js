@@ -52,7 +52,13 @@ export function isLibreEligiblePassport(value) {
   return LIBRE_ELIGIBLE_COLORS.has(getPassportColor(value));
 }
 
+/**
+ * Libellé d'affichage : conserver les valeurs historiques inconnues en texte.
+ * @param {string | null | undefined} value Couleur ou ancienne valeur du passeport.
+ * @returns {string}
+ */
 export function formatPassportLabel(value) {
   const passport = getPassportColor(value);
-  return PASSPORT_LABELS[passport] || String(value || "Gris clair");
+  // Un libellé doit provenir exclusivement des couleurs FFME déclarées.
+  return Object.hasOwn(PASSPORT_LABELS, passport) ? PASSPORT_LABELS[passport] : String(value || "Gris clair");
 }

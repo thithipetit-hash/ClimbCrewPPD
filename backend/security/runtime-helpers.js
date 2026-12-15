@@ -40,7 +40,8 @@ export function parseCookies(req) {
 }
 
 export function getCookie(req, name) {
-  return parseCookies(req)[name] || "";
+  const cookies = parseCookies(req);
+  return Object.hasOwn(cookies, name) ? cookies[name] : "";
 }
 
 export function createRequestTokenReader(sessionCookieName) {

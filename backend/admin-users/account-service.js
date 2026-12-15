@@ -1,3 +1,4 @@
+import { emailLogDetails, buildEmailVerificationUrl, buildEmailChangeConfirmUrl } from "./account-email-helpers.js";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import {
@@ -17,32 +18,6 @@ import {
 } from "./email-service.js";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function emailLogDetails(result, email) {
-  return {
-    email,
-    delivered: Boolean(result?.sent),
-    skipped: Boolean(result?.skipped),
-    reason: result?.reason || null,
-    messageId: result?.messageId || null,
-  };
-}
-
-function getPublicUrl() {
-  return String(
-    process.env.PUBLIC_URL || process.env.FRONTEND_ORIGIN || process.env.CORS_ORIGIN || ""
-  ).split(",")[0].trim().replace(/\/$/, "");
-}
-
-function buildEmailVerificationUrl(rawToken) {
-  const publicUrl = getPublicUrl();
-  return publicUrl ? `${publicUrl}/api/auth/verify-email?token=${encodeURIComponent(rawToken)}` : "";
-}
-
-function buildEmailChangeConfirmUrl(rawToken) {
-  const publicUrl = getPublicUrl();
-  return publicUrl ? `${publicUrl}/api/auth/change-email/confirm?token=${encodeURIComponent(rawToken)}` : "";
-}
 
 export async function sendApprovalNotificationEmail({ user, req }) {
   try {
