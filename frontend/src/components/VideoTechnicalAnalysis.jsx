@@ -1,4 +1,5 @@
 import React from "react";
+import { isLocalVideoUrl } from "../lib/route-video-urls.js";
 import Button from "./Button.jsx";
 import { API_BASE, apiFetch } from "../lib/api.js";
 import { buildClimbingCoach } from "../lib/climbing-coach.js";
@@ -15,9 +16,6 @@ function playableVideoUrl(url) {
   return String(url || "");
 }
 
-function isLocalVideoUrl(url) {
-  return /^\/routes\/[^/]+\/videos\/[^/]+$/.test(String(url || ""));
-}
 
 function formatTimestamp(seconds) {
   const rounded = Math.max(0, Math.round(Number(seconds) || 0));
