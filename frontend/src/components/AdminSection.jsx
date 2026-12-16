@@ -1,4 +1,3 @@
-import React from "react";
 
 export default function AdminSection({ title, summary, children }) {
   return (

@@ -1,4 +1,3 @@
-import React from "react";
 
 // Pictogrammes pédagogiques originaux, symboliques et non normatifs.
 // Ils n'illustrent aucune manœuvre de sécurité à reproduire telle quelle.

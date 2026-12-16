@@ -1,4 +1,3 @@
-import React from "react";
 import { fullName, sortParticipantsCurrentUserFirst } from "../lib/domain.js";
 import {
   formatBuddyParticipantOptionLabel,

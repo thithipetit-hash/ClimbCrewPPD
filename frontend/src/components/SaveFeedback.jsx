@@ -1,4 +1,3 @@
-import React from "react";
 
 export default function SaveFeedback({ status = "idle", message = "", className = "" }) {
   if (!message || status === "idle") return null;

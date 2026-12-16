@@ -8,14 +8,6 @@ async function dismissStartupVideo(page) {
   await expect(page.locator(".startup-video")).toHaveCount(0, { timeout: 5_000 });
 }
 
-function shortElementName(element) {
-  const id = element.id ? `#${element.id}` : "";
-  const classes = typeof element.className === "string" && element.className.trim()
-    ? `.${element.className.trim().split(/\s+/).slice(0, 3).join(".")}`
-    : "";
-  return `${element.tagName.toLowerCase()}${id}${classes}`;
-}
-
 test("l'application est directement disponible sans vidéo d'introduction", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));

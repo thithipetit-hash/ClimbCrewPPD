@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { getFfmeAgeCategory } from "../../../shared/ffme-age-categories.js";
 import { apiFetch, USE_API } from "../lib/api.js";
 import {

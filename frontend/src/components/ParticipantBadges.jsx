@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BADGE_FAMILY_LABELS, calculateParticipantBadges, calculateSafetyBadges } from "../lib/badges.js";
 import { apiFetch } from "../lib/api.js";
 import BadgeIllustration from "./BadgeIllustration.jsx";

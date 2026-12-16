@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "../components/Button.jsx";
 import SaveFeedback from "../components/SaveFeedback.jsx";
 import AdminSection from "../components/AdminSection.jsx";

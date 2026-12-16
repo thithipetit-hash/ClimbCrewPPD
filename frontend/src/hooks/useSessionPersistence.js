@@ -37,7 +37,7 @@ function participantRegistrationPath(sessionId, participantId) {
 }
 
 export function useSessionPersistence({ useApi, setState, onSuccess, onError, request = apiFetch }) {
-  async function performSessionSync(previousSession, session, existed) {
+  async function performSessionSync(previousSession, session) {
     const { added, removed } = getSessionParticipantChanges(previousSession, session);
 
     const hasParticipantChanges = added.length > 0 || removed.length > 0;
@@ -68,14 +68,14 @@ export function useSessionPersistence({ useApi, setState, onSuccess, onError, re
     }
   }
 
-  async function syncSessionToApi(session, { previousSession = null, existed = true } = {}) {
+  async function syncSessionToApi(session, { previousSession = null } = {}) {
     if (!useApi || !session) return true;
 
     const sessionId = String(session.id);
     const previousRequest = sessionSyncQueues.get(sessionId) || Promise.resolve();
     const queuedRequest = previousRequest
       .catch(() => undefined)
-      .then(() => performSessionSync(previousSession, session, existed));
+      .then(() => performSessionSync(previousSession, session));
 
     sessionSyncQueues.set(sessionId, queuedRequest);
     try {
@@ -98,7 +98,7 @@ export function useSessionPersistence({ useApi, setState, onSuccess, onError, re
         : [...previous.sessions, updatedSession],
     }));
 
-    return syncSessionToApi(updatedSession, { previousSession, existed }).then((saved) => {
+    return syncSessionToApi(updatedSession, { previousSession }).then((saved) => {
       if (saved) return;
       setState((previous) => {
         const current = previous.sessions.find((session) => session.id === sessionId);

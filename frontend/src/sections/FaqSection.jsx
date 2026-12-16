@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import DemandesEvolution from "../pages/DemandesEvolution.jsx";
 import { GRADES } from "../../../shared/climbing-grades.js";
 import { REALISATION_MODE_WEIGHTS } from "../../../shared/realisation-mode.js";

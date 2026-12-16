@@ -16,6 +16,7 @@ import { apiFetch } from "../lib/api.js";
 import { useProfileRealisations } from "../hooks/useProfileRealisations.js";
 import {
   fullName,
+  sortParticipantsCurrentUserFirst,
   formatPoints,
   formatDateShortFr,
   formatPassportLabel,
@@ -23,9 +24,6 @@ import {
   formatRouteName,
   gradeToIndex,
   getPassportDotLabel,
-  getPassportDotStyle,
-  getPassportStyle,
-  normalizePassport,
   normalizeRopeNumber,
 } from "../lib/domain.js";
 import {
@@ -44,15 +42,6 @@ import {
   buddyPreferencesFromAvailability,
   formatBuddyPreferences,
 } from "../lib/buddy-preferences.js";
-
-function sortParticipantsForProfile(participants, myParticipantId) {
-  return [...participants].sort((a, b) => {
-    const aIsMe = String(a.id) === String(myParticipantId || "");
-    const bIsMe = String(b.id) === String(myParticipantId || "");
-    if (aIsMe !== bIsMe) return aIsMe ? -1 : 1;
-    return fullName(a).localeCompare(fullName(b), "fr");
-  });
-}
 
 function sortRealisationsForDisplay(realisations, routesById, sortBy, bestIds = new Set()) {
   return [...realisations].sort((a, b) => {
@@ -190,7 +179,7 @@ export default function Profil({
       const next = exists
         ? current.map((participant) => String(participant.id) === participantId ? myParticipant : participant)
         : [myParticipant, ...current];
-      return sortParticipantsForProfile(next, myParticipantId);
+      return sortParticipantsCurrentUserFirst(next, myParticipantId);
     });
   }, [myParticipant, myParticipantId]);
 
@@ -200,7 +189,7 @@ export default function Profil({
     apiFetch("/participants")
       .then((data) => {
         if (!mounted || !Array.isArray(data)) return;
-        setParticipants(sortParticipantsForProfile(data, myParticipantId));
+        setParticipants(sortParticipantsCurrentUserFirst(data, myParticipantId));
       })
       .catch((error) => {
         if (mounted) setProfileError(String(error.message || error));

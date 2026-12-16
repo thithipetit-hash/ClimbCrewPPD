@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Button from "../components/Button.jsx";
 import { apiFetch, downloadFile } from "../lib/api.js";
 import { formatDateFr, fullName } from "../lib/domain.js";

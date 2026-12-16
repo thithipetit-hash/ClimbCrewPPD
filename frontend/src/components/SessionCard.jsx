@@ -1,4 +1,3 @@
-import React from "react";
 import Button from "./Button.jsx";
 import AvailableParticipantOptions from "./AvailableParticipantOptions.jsx";
 import {
@@ -31,7 +30,6 @@ export default function SessionCard({
   onAddParticipant,
   onRemoveParticipant,
 }) {
-  const normalizedSession = normalizeSessionRoles(session);
   const sessionParticipantIds = getSessionParticipantIds(session);
   const inscrits = sessionParticipantIds
     .map((id) => participantsById[id])

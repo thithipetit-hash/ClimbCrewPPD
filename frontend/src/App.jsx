@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
-import Button from "./components/Button.jsx";
 import AuthPage from "./components/AuthPage.jsx";
 import AppSidebar from "./components/AppSidebar.jsx";
 import MobileBottomNav from "./components/MobileBottomNav.jsx";
@@ -25,27 +24,20 @@ import Statistiques from "./pages/Statistiques.jsx";
 import WallOfFame from "./pages/WallOfFame.jsx";
 
 import { THEME_OPTIONS, THEME_PREFERENCE_KEY } from "./lib/theme.js";
-import { ROPE_NUMBERS, ROUTE_COLORS, STYLE_LABELS, TABS } from "./lib/ui-config.js";
+import { TABS } from "./lib/ui-config.js";
 import {
   MAX_PARTICIPANTS,
   fullName,
   formatRouteName,
-  formatRouteForRealisation,
-  normalizeRopeNumber,
   todayIso,
   defaultSessionStatus,
   normalizePassport,
   getPassportStyle,
   getPassportDotStyle,
   gradeToIndex,
-  getRouteCardStyle,
-  formatDateFr,
   formatPoints,
-  nextBusinessDay,
   calculateSimpleCpr,
   isSuccessfulLeadRealisation,
-  isSuccessfulRealisation,
-  getRealisationWeight,
   calculateLeadRealisationStats,
   calculateLeadPoints,
   calculateRouteAggregates,
@@ -109,8 +101,8 @@ function App() {
     importMessage, setImportMessage,
     syncMessage, setSyncMessage,
     confirmationMessage, setConfirmationMessage,
-    isSyncing, setIsSyncing,
-  } = useAppUiState({ useApi: USE_API });
+    setIsSyncing,
+  } = useAppUiState();
   const [state, setState] = useAppBusinessState({ useApi: USE_API });
 
   const {
@@ -189,7 +181,6 @@ function App() {
     () => TABS.filter((item) => !item.adminOnly || canAccessAdminTabs),
     [canAccessAdminTabs]
   );
-  const currentPageLabel = TABS.find((item) => item.key === tab)?.label || "";
   const buddyPreferencesByParticipantId = useBuddyAvailability({
     useApi: USE_API,
     authUser,

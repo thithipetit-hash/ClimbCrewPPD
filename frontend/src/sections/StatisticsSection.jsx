@@ -1,4 +1,3 @@
-import React from "react";
 import RouteRealisationStatisticsTable from "../components/RouteRealisationStatisticsTable.jsx";
 
 const PASSPORT_STATISTICS = [
@@ -17,13 +16,7 @@ export default function StatisticsSection({
   leadRealisationStats,
   routeRealisationStats = [],
   formatRouteName,
-  statsSortField,
-  setStatsSortField,
-  statsSortDirection,
-  setStatsSortDirection,
   sortedStatsParticipants,
-  getPassportStyle,
-  normalizePassport,
   getPassportDotStyle,
 }) {
   return (

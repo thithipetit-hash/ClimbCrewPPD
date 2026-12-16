@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Button from "../components/Button.jsx";
 import { GRADES, calculateCprHistory, formatDateShortFr, formatRouteForRealisation } from "../lib/domain.js";
 import { STYLE_LABELS } from "../lib/ui-config.js";

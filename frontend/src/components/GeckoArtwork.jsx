@@ -1,4 +1,3 @@
-import React from "react";
 
 const HOLD_COLORS = ["#f97316", "#8b5cf6", "#06b6d4", "#eab308", "#ef4444", "#22c55e"];
 
