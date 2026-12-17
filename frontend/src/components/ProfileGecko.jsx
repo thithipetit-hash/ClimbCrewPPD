@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { GECKO_LEVEL_LABELS, getGeckoLevelInfo } from "../lib/gecko-level.js";
 import { customAvatarSource } from "../lib/custom-avatar.js";
 import { isChristmasAvatarDate, millisecondsUntilNextLocalDay, pumpkinIndexForParticipant, pumpkinSpriteStyle } from "../lib/seasonal-avatar.js";

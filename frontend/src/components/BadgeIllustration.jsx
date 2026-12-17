@@ -1,4 +1,3 @@
-import React from "react";
 
 const ART = {
   monthly_cpr_progress: { primary: "#22875c", secondary: "#174b69", motif: "progress" },

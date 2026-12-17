@@ -14,7 +14,7 @@ function getInitialPlanningView() {
     : "jour";
 }
 
-export function useAppUiState({ useApi }) {
+export function useAppUiState() {
   const [tabState, setTabState] = useState(getStoredActiveTab);
   const setTab = (nextTab) => {
     setTabState(nextTab);

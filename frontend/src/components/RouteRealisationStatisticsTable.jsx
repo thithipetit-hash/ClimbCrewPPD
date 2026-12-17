@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { filterAndSortRouteRealisationStatistics, routeRealisationStatisticValue } from "../lib/route-realisation-statistics.js";
 
 export const ROUTE_REALISATION_COLUMNS = [

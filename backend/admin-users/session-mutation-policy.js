@@ -10,11 +10,7 @@ export function normalizedSessionDate(value) {
   return String(value ?? "").slice(0, 10);
 }
 
-function sameId(left, right) {
-  return normalizedId(left) === normalizedId(right);
-}
-
-export function assertSessionCapacity(participantIds, session = null) {
+export function assertSessionCapacity(participantIds) {
   const uniqueParticipantIds = [...new Set((participantIds || [])
     .filter((value) => value !== null && value !== undefined && value !== "")
     .map(String))];

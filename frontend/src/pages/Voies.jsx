@@ -55,7 +55,6 @@ export default function Voies({
   setRouteSortMode,
   routeRatingsById,
   routeAggregatesById,
-  allRealisations = [],
   openRealisationModal,
   selectedParticipantProgress,
   editingRouteId,

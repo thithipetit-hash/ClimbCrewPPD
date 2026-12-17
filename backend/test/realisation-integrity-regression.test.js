@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertRealisationIntegrity, RealisationIntegrityError } from "../realisation-integrity.js";
+import { assertRealisationIntegrity } from "../realisation-integrity.js";
 
 function makePool({ enrolled = true, date = "2026-11-19", belayerEnrolled = true, moulinetteOnly = false, routeExists = true } = {}) {
   return {

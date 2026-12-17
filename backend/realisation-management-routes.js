@@ -406,7 +406,7 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
         `,
         [participantId, uploadId, req.params.id],
       );
-      const { first, totalBytes, receivedBytes } = validateStoredVideoChunks(
+      const { first, receivedBytes } = validateStoredVideoChunks(
         chunksResult.rows,
         { expectedRealisationId: req.params.id },
       );

@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import StatisticsSection from "../sections/StatisticsSection.jsx";
 import { buildRouteRealisationStatistics } from "../lib/route-realisation-statistics.js";
 

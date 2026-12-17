@@ -51,4 +51,9 @@ export default [
       ],
     },
   },
+  {
+    // Keep third-party QR generator unchanged; retain all other lint checks.
+    files: ["frontend/src/vendor/qrcode.mjs"],
+    rules: { "no-unused-vars": "off" },
+  },
 ];

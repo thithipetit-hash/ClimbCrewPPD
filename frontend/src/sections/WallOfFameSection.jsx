@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { fullName } from "../lib/domain.js";
 import { buildKudoRanking } from "../lib/kudo-ranking.js";
 import { formatCprMonth, monthlyCprEntries } from "../lib/monthly-cpr.js";

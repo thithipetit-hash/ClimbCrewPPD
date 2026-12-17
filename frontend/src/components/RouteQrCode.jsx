@@ -1,4 +1,3 @@
-import React from "react";
 import Button from "./Button.jsx";
 import { formatRouteName, normalizeRopeNumber } from "../lib/domain.js";
 import { qrcode } from "../vendor/qrcode.mjs";

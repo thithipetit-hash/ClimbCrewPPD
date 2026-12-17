@@ -1,4 +1,3 @@
-import React from "react";
 import { buildVideoDisplay, comparisonGraphRows, timelineItems } from "../lib/video-analysis-display.js";
 
 const COLORS = { pause: "#d49a27", dynamic: "#b54b36", "foot-adjustment": "#2875b5" };

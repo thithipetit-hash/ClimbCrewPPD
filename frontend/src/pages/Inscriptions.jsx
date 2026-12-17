@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import { useRef } from "react";
 import Button from "../components/Button.jsx";
 import { formatDateFr, nextBusinessDay } from "../lib/domain.js";
 
