@@ -5,6 +5,7 @@ import {
   CANONICAL_RATE_LIMIT_IP,
   describePreBodyRateLimit,
   preBodyRequestGuard,
+  pruneExpiredPreBodyBuckets,
 } from "../admin-users/prebody-rate-limit.js";
 import { trustedClientIpMiddleware } from "../admin-users/client-ip-hardening.js";
 
@@ -138,4 +139,13 @@ test("la pile HTTP normalise l'URL puis applique le garde-fou avant la normalisa
   assert.ok(guardIndex > normalizeIndex);
   assert.ok(ipIndex > guardIndex);
   assert.ok(jsonIndex > ipIndex);
+});
+
+test("les clés expirées sont retirées de la mémoire bornée", () => {
+  const before = describePreBodyRateLimit().trackedClients;
+  const req = request({ ip: "198.51.100.220" });
+  preBodyRequestGuard(req, fakeResponse(), () => undefined);
+  assert.ok(describePreBodyRateLimit().trackedClients >= before + 1);
+  assert.ok(pruneExpiredPreBodyBuckets(Date.now() + 61_000, { force: true }) >= 1);
+  assert.ok(describePreBodyRateLimit().trackedClients <= before);
 });

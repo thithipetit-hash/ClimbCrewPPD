@@ -14,6 +14,10 @@ const routesSource = await readFile(
   new URL("../admin-users/explicit-routes.js", import.meta.url),
   "utf8",
 );
+const invariant = await readFile(
+  new URL("../admin-users/active-admin-invariant.js", import.meta.url),
+  "utf8",
+);
 
 test("la mise à jour d'un participant pilote aussi le rôle réel du compte", () => {
   assert.match(routesSource, /app\.put\("\/participants\/:id", requireAuth, requireAdmin, updateParticipantWithAdminRight\)/);
@@ -23,7 +27,8 @@ test("la mise à jour d'un participant pilote aussi le rôle réel du compte", (
 });
 
 test("retirer Administrateur ne peut pas supprimer le dernier admin actif", () => {
-  assert.match(participantRights, /ensureAnotherActiveAdmin/);
+  assert.match(participantRights, /assertActiveAdminCanBeRemoved/);
+  assert.match(invariant, /pg_advisory_xact_lock/);
   assert.match(participantRights, /Le dernier compte administrateur actif ne peut pas perdre ce droit/);
 });
 
@@ -38,6 +43,7 @@ test("une association manuelle applique le droit de la fiche cible", () => {
 });
 
 test("une dissociation supprime tout rôle administrateur orphelin", () => {
+  assert.match(association, /assertActiveAdminCanBeRemoved/);
   assert.match(association, /set participant_id = null/);
   assert.match(association, /role = 'user'/);
   assert.match(association, /is_admin = false/);

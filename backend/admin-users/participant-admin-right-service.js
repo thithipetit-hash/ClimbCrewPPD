@@ -5,6 +5,7 @@ import { serializeParticipant } from "./participant-privacy-service.js";
 import { serializeUser } from "./user-serializer.js";
 import { validateParticipantPayload, ValidationError } from "../validation.js";
 import { sendApprovalNotificationEmail } from "./account-service.js";
+import { assertActiveAdminCanBeRemoved } from "./active-admin-invariant.js";
 
 function cleanChoice(value, fallback) {
   const normalized = String(value || fallback).trim().toLowerCase();
@@ -15,38 +16,15 @@ function actorEmail(req) {
   return req.auth?.user?.email || req.enhancementAuth?.user?.email || null;
 }
 
-function isActiveAdmin(user) {
-  return Boolean(
-    user
-    && user.status === "active"
-    && (user.role === "admin" || user.is_admin === true),
-  );
-}
-
-async function ensureAnotherActiveAdmin(client, userId) {
-  const result = await client.query(
-    `
-      select count(*)::int as count
-      from users
-      where id <> $1
-        and status = 'active'
-        and (role = 'admin' or is_admin = true)
-    `,
-    [userId],
-  );
-  return Number(result.rows[0]?.count || 0) > 0;
-}
-
 async function updateUserAdminState(client, user, canAdmin) {
   if (!user) return null;
 
-  if (!canAdmin && isActiveAdmin(user)) {
-    const hasAnother = await ensureAnotherActiveAdmin(client, user.id);
-    if (!hasAnother) {
-      const error = new Error("Le dernier compte administrateur actif ne peut pas perdre ce droit.");
-      error.status = 409;
-      throw error;
-    }
+  if (!canAdmin) {
+    await assertActiveAdminCanBeRemoved(
+      client,
+      user,
+      "Le dernier compte administrateur actif ne peut pas perdre ce droit.",
+    );
   }
 
   const result = await client.query(

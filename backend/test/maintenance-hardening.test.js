@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { rejectMaintenanceTokenInQuery } from "../admin-users/maintenance-hardening.js";
+import { isLoopbackMaintenanceRequest, rejectMaintenanceTokenInQuery } from "../admin-users/maintenance-hardening.js";
 
 const serverSource = await readFile(new URL("../server.js", import.meta.url), "utf8");
 const routesSource = await readFile(
@@ -55,6 +55,14 @@ test("sans jeton dans l'URL, le contrôle d'accès historique continue", () => {
     () => { nextCalled = true; },
   );
   assert.equal(nextCalled, true);
+});
+
+test("les routes de maintenance sont réservées à la boucle locale", () => {
+  assert.equal(isLoopbackMaintenanceRequest({ ip: "127.0.0.1", socket: { remoteAddress: "127.0.0.1" } }), true);
+  assert.equal(isLoopbackMaintenanceRequest({ ip: "::ffff:127.0.0.1", socket: { remoteAddress: "::ffff:127.0.0.1" } }), true);
+  assert.equal(isLoopbackMaintenanceRequest({ ip: "203.0.113.8" }), false);
+  assert.equal(isLoopbackMaintenanceRequest({ ip: "127.0.0.1", socket: { remoteAddress: "172.18.0.1" } }), false);
+  assert.match(serverSource, /if \(!isLoopbackMaintenanceRequest\(req\)\)/);
 });
 
 test("setup-db et db-status refusent directement les jetons passés dans l'URL", () => {

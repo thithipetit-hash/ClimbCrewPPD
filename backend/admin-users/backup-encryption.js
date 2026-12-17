@@ -8,6 +8,12 @@ const TAG_BYTES = 16;
 const KEY_BYTES = 32;
 const HEADER_BYTES = MAGIC.length + IV_BYTES;
 
+export function isEncryptedBackupBytes(value) {
+  return Buffer.isBuffer(value)
+    && value.length >= MAGIC.length
+    && value.subarray(0, MAGIC.length).equals(MAGIC);
+}
+
 export function parseBackupEmailEncryptionKey(value = process.env.BACKUP_EMAIL_ENCRYPTION_KEY) {
   const text = String(value || "").trim();
   if (!text) {

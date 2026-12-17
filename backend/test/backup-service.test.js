@@ -15,6 +15,13 @@ test("backup filename validation blocks path traversal and foreign files", () =>
   assert.equal(isSafeBackupFilename("../../etc/passwd"), false);
   assert.equal(isSafeBackupFilename("climbcrew-manual-2026-08-17-122030.sql"), false);
   assert.equal(isSafeBackupFilename("climbcrew-pre-restore-2026-08-17-122030.dump"), true);
+  assert.equal(isSafeBackupFilename("climbcrew-pre-restore-2026-08-17-122030.dump.ccbk"), true);
+});
+
+test("le chiffrement local reste explicite et les restaurations anciennes restent compatibles", () => {
+  assert.match(backupSource, /BACKUP_LOCAL_ENCRYPTION_ENABLED/);
+  assert.match(backupSource, /withPlaintextBackup/);
+  assert.match(backupSource, /fileName\.endsWith\("\.ccbk"\)/);
 });
 
 test("le destinataire de sauvegarde n'a aucune valeur implicite", () => {

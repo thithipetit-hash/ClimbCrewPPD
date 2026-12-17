@@ -24,7 +24,8 @@ test("les suppressions administratives sont protégées et transactionnelles", a
   assert.match(accountDelete, /app\.delete\("\/admin\/auth\/users\/:id", requireAuth, requireAdmin/);
   assert.match(accountDelete, /Vous ne pouvez pas supprimer votre propre compte/);
   assert.match(accountDelete, /Le dernier compte administrateur actif ne peut pas être supprimé/);
-  assert.match(accountDelete, /select id, email, role, status from users where id = \$1 for update/);
+  assert.match(accountDelete, /select id, email, role, is_admin, status from users where id = \$1 for update/);
+  assert.match(accountDelete, /assertActiveAdminCanBeRemoved/);
   assert.match(accountDelete, /await client\.query\("commit"\)/);
   assert.match(accountDelete, /await client\.query\("rollback"\)/);
 

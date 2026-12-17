@@ -267,7 +267,9 @@ export async function listRealisationsWithPrivacy(req, res) {
           array(
             select k.participant_id::text
             from realisation_kudos k
+            join participants donor on donor.id = k.participant_id
             where k.realisation_id = r.id
+              and ($1::boolean = true or k.participant_id::text = $2 or coalesce(donor.profile_public, false) = true)
             order by k.created_at asc, k.participant_id asc
           ) as "kudosParticipantIds",
           exists(

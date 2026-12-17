@@ -1,4 +1,5 @@
 import express from "express";
+import bcrypt from "bcryptjs";
 import {
   createManualBackupAndEmail,
   getBackupConfig,
@@ -7,6 +8,7 @@ import {
   restoreBackup,
   sendBackupByEmail,
 } from "./backup-service.js";
+import { getPool } from "./admin-users/database.js";
 
 function restartProcessSoon(exitCode = 0) {
   setTimeout(() => process.exit(exitCode), 1200).unref?.();
@@ -24,6 +26,20 @@ function emailRuntimeConfig() {
     emailEnabled: enabled,
     emailFromAddress: fromAddress,
   };
+}
+
+async function verifyRestoreReauthentication(req) {
+  const password = String(req.body?.currentPassword || "");
+  if (!password) return false;
+  const result = await getPool().query(
+    `select password_hash
+     from users
+     where id = $1 and status = 'active' and (role = 'admin' or is_admin = true)
+     limit 1`,
+    [req.auth?.user?.id],
+  );
+  return Boolean(result.rows[0]?.password_hash)
+    && bcrypt.compare(password, result.rows[0].password_hash);
 }
 
 /**
@@ -75,7 +91,7 @@ export function installBackupRoutes(app, { requireAuth, requireAdmin }) {
     "/admin/backups/import",
     requireAuth,
     requireAdmin,
-    express.raw({ type: "application/octet-stream", limit: "50mb" }),
+    express.raw({ type: "application/octet-stream", limit: "51mb" }),
     async (req, res) => {
       try {
         const sourceName = String(req.query.filename || "").trim();
@@ -91,6 +107,10 @@ export function installBackupRoutes(app, { requireAuth, requireAdmin }) {
   app.post("/admin/backups/:filename/restore", requireAuth, requireAdmin, async (req, res) => {
     if (String(req.body?.confirm || "") !== "RESTAURER") {
       return res.status(400).json({ error: "Confirmation RESTAURER requise" });
+    }
+
+    if (!(await verifyRestoreReauthentication(req))) {
+      return res.status(401).json({ error: "Mot de passe administrateur incorrect" });
     }
 
     try {

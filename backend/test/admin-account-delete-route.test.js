@@ -11,9 +11,8 @@ const [source, serverSource, explicitRoutesSource] = await Promise.all([
 test("la suppression d'un compte reste strictement administrateur et transactionnelle", () => {
   assert.match(source, /app\.delete\("\/admin\/auth\/users\/:id", requireAuth, requireAdmin, async/);
   assert.match(source, /Number\(req\.auth\.user\.id\) === userId/);
-  assert.match(source, /select id, email, role, status from users where id = \$1 for update/);
-  assert.match(source, /role = 'admin' and status = 'active'/);
-  assert.match(source, /adminsResult\.rows\[0\]\.count <= 1/);
+  assert.match(source, /select id, email, role, is_admin, status from users where id = \$1 for update/);
+  assert.match(source, /assertActiveAdminCanBeRemoved/);
   assert.match(source, /delete from users where id = \$1/);
   assert.match(source, /await client\.query\("commit"\)/);
   assert.match(source, /await client\.query\("rollback"\)/);

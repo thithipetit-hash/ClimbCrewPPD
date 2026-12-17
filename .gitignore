@@ -23,6 +23,7 @@ backend/*.private.json
 # Sauvegardes PostgreSQL locales : données sensibles, jamais dans Git.
 backups/
 *.dump
+*.dump.ccbk
 *.dump.mailed
 
 # Certificats locaux auto-signés : ne jamais commiter la clé privée.

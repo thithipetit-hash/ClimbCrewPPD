@@ -15,6 +15,7 @@ import {
   cleanupExpiredVideoChunks,
   decodeVideoFileName,
   readVideoChunkRequest,
+  storeVideoUploadChunk,
   validateStoredVideoChunks,
 } from "./video-upload-policy.js";
 
@@ -359,26 +360,39 @@ export function installRealisationManagementRoutes(app, { requireAuth, pool }) {
           }
         }
 
-        await pool.query(
-          `
-            insert into route_video_upload_chunks (
-              participant_id, upload_id, part_number, realisation_id, route_id,
-              file_name, mime_type, total_parts, total_bytes, content, created_at
-            ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
-            on conflict (participant_id, upload_id, part_number)
-            do update set content = excluded.content, created_at = now()
-          `,
-          [
-            participantId, uploadId, partNumber, req.params.id, realisation.voie_id,
-            fileName, mimeType, totalParts, totalBytes, req.body,
-          ],
-        );
+        await storeVideoUploadChunk(pool, {
+          ownerKey: String(participantId),
+          uploadId,
+          partNumber,
+          realisationId: req.params.id,
+          routeId: realisation.voie_id,
+          fileName,
+          mimeType,
+          totalParts,
+          totalBytes,
+          content: req.body,
+        });
         return res.status(201).json({ ok: true, partNumber, receivedBytes: req.body.length });
       } catch (error) {
         return res.status(error.status || 500).json({ error: error.message || "Chargement du bloc vidéo impossible." });
       }
     },
   );
+
+  app.delete("/realisations/:id/video-uploads/:uploadId", requireAuth, async (req, res) => {
+    const participantId = req.auth?.user?.participantId;
+    if (!participantId) return res.status(403).json({ error: "Compte non relié à un grimpeur" });
+    const uploadId = String(req.params.uploadId || "");
+    if (!VIDEO_UPLOAD_ID_PATTERN.test(uploadId)) {
+      return res.status(400).json({ error: "Identifiant de transfert vidéo invalide." });
+    }
+    await pool.query(
+      `delete from route_video_upload_chunks
+       where participant_id = $1 and upload_id = $2 and realisation_id = $3`,
+      [String(participantId), uploadId, req.params.id],
+    );
+    return res.json({ ok: true });
+  });
 
   app.post("/realisations/:id/video-uploads/:uploadId/complete", requireAuth, async (req, res) => {
     const participantId = req.auth?.user?.participantId;

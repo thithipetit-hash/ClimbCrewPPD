@@ -11,6 +11,7 @@ import {
   cleanupExpiredVideoChunks,
   decodeVideoFileName,
   readVideoChunkRequest,
+  storeVideoUploadChunk,
   validateStoredVideoChunks,
 } from "./video-upload-policy.js";
 
@@ -159,19 +160,37 @@ export function installRouteVideoRoutes(app, { requireAuth, requireAdmin, pool }
           if (!metadataMatches) return res.status(409).json({ error: "Les paramètres de ce transfert vidéo ont changé." });
         }
 
-        await pool.query(
-          `insert into route_video_upload_chunks
-           (participant_id,upload_id,part_number,realisation_id,route_id,file_name,mime_type,total_parts,total_bytes,content,created_at)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
-           on conflict (participant_id,upload_id,part_number) do update set content=excluded.content,created_at=now()`,
-          [ownerKey,uploadId,partNumber,`route:${req.params.id}`,req.params.id,fileName,mimeType,totalParts,totalBytes,req.body]
-        );
+        await storeVideoUploadChunk(pool, {
+          ownerKey,
+          uploadId,
+          partNumber,
+          realisationId: `route:${req.params.id}`,
+          routeId: req.params.id,
+          fileName,
+          mimeType,
+          totalParts,
+          totalBytes,
+          content: req.body,
+        });
         res.status(201).json({ ok:true, partNumber });
       } catch (error) {
         res.status(error.status || 500).json({ error: error.message || "Chargement du bloc impossible." });
       }
     }
   );
+
+  app.delete("/routes/:id/video-uploads/:uploadId", requireAuth, requireAdmin, async (req, res) => {
+    const uploadId = String(req.params.uploadId || "");
+    if (!VIDEO_UPLOAD_ID_PATTERN.test(uploadId)) {
+      return res.status(400).json({ error: "Identifiant de transfert vidéo invalide." });
+    }
+    await pool.query(
+      `delete from route_video_upload_chunks
+       where participant_id = $1 and upload_id = $2 and route_id = $3`,
+      [`admin:${req.auth?.user?.id || "unknown"}`, uploadId, req.params.id],
+    );
+    return res.json({ ok: true });
+  });
 
   app.post("/routes/:id/video-uploads/:uploadId/complete", requireAuth, requireAdmin, async (req,res) => {
     const key = `admin:${req.auth?.user?.id || "unknown"}`;

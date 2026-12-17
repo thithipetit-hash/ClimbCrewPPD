@@ -173,43 +173,52 @@ export async function apiUploadVideoInChunks(pathPrefix, file, options = {}) {
   const encodedUploadId = encodeURIComponent(uploadId);
   const fileName = encodeURIComponent(file.name || "video");
 
-  for (let partNumber = 0; partNumber < totalParts; partNumber += 1) {
-    const start = partNumber * chunkBytes;
-    const end = Math.min(file.size, start + chunkBytes);
-    const chunk = file.slice(start, end, "application/octet-stream");
-    const response = await fetchWithReadableErrors(
-      `${API_BASE}${prefix}/${encodedUploadId}/chunks/${partNumber}`,
-      {
-        credentials: "include",
-        method: "POST",
-        headers: {
-          "Content-Type": "application/octet-stream",
-          "X-File-Name": fileName,
-          "X-Video-Mime-Type": mimeType,
-          "X-Total-Parts": String(totalParts),
-          "X-Total-Bytes": String(file.size),
-          ...csrfHeaders("POST"),
+  try {
+    for (let partNumber = 0; partNumber < totalParts; partNumber += 1) {
+      const start = partNumber * chunkBytes;
+      const end = Math.min(file.size, start + chunkBytes);
+      const chunk = file.slice(start, end, "application/octet-stream");
+      const response = await fetchWithReadableErrors(
+        `${API_BASE}${prefix}/${encodedUploadId}/chunks/${partNumber}`,
+        {
+          credentials: "include",
+          method: "POST",
+          headers: {
+            "Content-Type": "application/octet-stream",
+            "X-File-Name": fileName,
+            "X-Video-Mime-Type": mimeType,
+            "X-Total-Parts": String(totalParts),
+            "X-Total-Bytes": String(file.size),
+            ...csrfHeaders("POST"),
+          },
+          body: chunk,
         },
-        body: chunk,
-      },
-    );
-    if (!response.ok) {
-      throw new Error(await responseErrorMessage(response));
+      );
+      if (!response.ok) {
+        throw new Error(await responseErrorMessage(response));
+      }
+      if (typeof options.onProgress === "function") {
+        options.onProgress({
+          uploadedParts: partNumber + 1,
+          totalParts,
+          uploadedBytes: end,
+          totalBytes: file.size,
+        });
+      }
     }
-    if (typeof options.onProgress === "function") {
-      options.onProgress({
-        uploadedParts: partNumber + 1,
-        totalParts,
-        uploadedBytes: end,
-        totalBytes: file.size,
-      });
-    }
-  }
 
-  return apiFetch(`${prefix}/${encodedUploadId}/complete`, {
-    method: "POST",
-    body: JSON.stringify({ uploadId, totalParts, totalBytes: file.size }),
-  });
+    return await apiFetch(`${prefix}/${encodedUploadId}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ uploadId, totalParts, totalBytes: file.size }),
+    });
+  } catch (error) {
+    await fetchWithReadableErrors(`${API_BASE}${prefix}/${encodedUploadId}`, {
+      credentials: "include",
+      method: "DELETE",
+      headers: csrfHeaders("DELETE"),
+    }).catch(() => undefined);
+    throw error;
+  }
 }
 
 export function downloadFile(filename, content, type = "application/json;charset=utf-8;") {

@@ -5,6 +5,10 @@ export const LOCAL_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 export const VIDEO_UPLOAD_CHUNK_MAX_BYTES = 1024 * 1024;
 export const VIDEO_UPLOAD_MAX_PARTS = 80;
 export const VIDEO_UPLOAD_ID_PATTERN = /^[A-Za-z0-9._-]{8,120}$/;
+export const VIDEO_UPLOAD_OWNER_PENDING_MAX_BYTES = 150 * 1024 * 1024;
+export const VIDEO_UPLOAD_GLOBAL_PENDING_MAX_BYTES = 1024 * 1024 * 1024;
+export const VIDEO_UPLOAD_OWNER_PENDING_MAX_UPLOADS = 6;
+export const VIDEO_UPLOAD_GLOBAL_PENDING_MAX_UPLOADS = 100;
 export const LOCAL_VIDEO_TYPES = new Set([
   "video/mp4",
   "video/webm",
@@ -129,6 +133,61 @@ export async function cleanupExpiredVideoChunks(pool) {
   } catch (error) {
     nextVideoChunkCleanupAt = 0;
     throw error;
+  }
+}
+
+export async function storeVideoUploadChunk(pool, {
+  ownerKey, uploadId, partNumber, realisationId, routeId,
+  fileName, mimeType, totalParts, totalBytes, content,
+}) {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    // Sérialise le calcul et l'insertion : deux blocs parallèles ne peuvent
+    // pas franchir ensemble les plafonds de stockage temporaire.
+    await client.query("select pg_advisory_xact_lock($1)", [1_728_901_113]);
+    const usage = await client.query(
+      `select
+         coalesce(sum(octet_length(content)) filter (where participant_id = $1), 0)::bigint as owner_bytes,
+         coalesce(sum(octet_length(content)), 0)::bigint as global_bytes,
+         coalesce(max(octet_length(content)) filter (
+           where participant_id = $1 and upload_id = $2 and part_number = $3
+         ), 0)::bigint as replaced_bytes,
+         (count(distinct upload_id) filter (where participant_id = $1))::integer as owner_uploads,
+         count(distinct (participant_id, upload_id))::integer as global_uploads,
+         coalesce(bool_or(participant_id = $1 and upload_id = $2), false) as upload_exists
+       from route_video_upload_chunks`,
+      [ownerKey, uploadId, partNumber],
+    );
+    const ownerBytes = Number(usage.rows[0]?.owner_bytes || 0);
+    const globalBytes = Number(usage.rows[0]?.global_bytes || 0);
+    const replacedBytes = Number(usage.rows[0]?.replaced_bytes || 0);
+    const ownerUploads = Number(usage.rows[0]?.owner_uploads || 0);
+    const globalUploads = Number(usage.rows[0]?.global_uploads || 0);
+    const uploadExists = usage.rows[0]?.upload_exists === true;
+    const addedBytes = content.length - replacedBytes;
+    if (ownerBytes + addedBytes > VIDEO_UPLOAD_OWNER_PENDING_MAX_BYTES
+      || globalBytes + addedBytes > VIDEO_UPLOAD_GLOBAL_PENDING_MAX_BYTES
+      || (!uploadExists && ownerUploads >= VIDEO_UPLOAD_OWNER_PENDING_MAX_UPLOADS)
+      || (!uploadExists && globalUploads >= VIDEO_UPLOAD_GLOBAL_PENDING_MAX_UPLOADS)) {
+      throw httpError(429, "Quota temporaire de transferts vidéo atteint. Termine ou annule un transfert en cours.");
+    }
+
+    await client.query(
+      `insert into route_video_upload_chunks
+       (participant_id, upload_id, part_number, realisation_id, route_id,
+        file_name, mime_type, total_parts, total_bytes, content, created_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
+       on conflict (participant_id, upload_id, part_number)
+       do update set content=excluded.content, created_at=now()`,
+      [ownerKey, uploadId, partNumber, realisationId, routeId, fileName, mimeType, totalParts, totalBytes, content],
+    );
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
   }
 }
 
