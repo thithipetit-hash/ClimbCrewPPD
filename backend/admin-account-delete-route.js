@@ -1,3 +1,5 @@
+import { assertActiveAdminCanBeRemoved } from "./admin-users/active-admin-invariant.js";
+
 export function installAdminAccountDeleteRoute(app, { requireAuth, requireAdmin, pool, logAccess }) {
   app.delete("/admin/auth/users/:id", requireAuth, requireAdmin, async (req, res) => {
     const client = await pool.connect();
@@ -12,7 +14,7 @@ export function installAdminAccountDeleteRoute(app, { requireAuth, requireAdmin,
 
       await client.query("begin");
       const userResult = await client.query(
-        "select id, email, role, status from users where id = $1 for update",
+        "select id, email, role, is_admin, status from users where id = $1 for update",
         [userId],
       );
       if (!userResult.rowCount) {
@@ -21,15 +23,11 @@ export function installAdminAccountDeleteRoute(app, { requireAuth, requireAdmin,
       }
 
       const user = userResult.rows[0];
-      if (user.role === "admin" && user.status === "active") {
-        const adminsResult = await client.query(
-          "select count(*)::integer as count from users where role = 'admin' and status = 'active'",
-        );
-        if (adminsResult.rows[0].count <= 1) {
-          await client.query("rollback");
-          return res.status(409).json({ error: "Le dernier compte administrateur actif ne peut pas être supprimé." });
-        }
-      }
+      await assertActiveAdminCanBeRemoved(
+        client,
+        user,
+        "Le dernier compte administrateur actif ne peut pas être supprimé.",
+      );
 
       await client.query("delete from users where id = $1", [userId]);
       await client.query("commit");
@@ -43,8 +41,8 @@ export function installAdminAccountDeleteRoute(app, { requireAuth, requireAdmin,
       });
       res.json({ ok: true });
     } catch (error) {
-      await client.query("rollback");
-      res.status(500).json({ error: error.message || "Suppression du compte impossible" });
+      await client.query("rollback").catch(() => undefined);
+      res.status(error.status || 500).json({ error: error.message || "Suppression du compte impossible" });
     } finally {
       client.release();
     }

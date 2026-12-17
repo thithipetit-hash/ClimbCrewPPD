@@ -1,10 +1,7 @@
 import { getPool } from "./database.js";
 import { writeAccessLog } from "./access-log-service.js";
 import { serializeUser } from "./user-serializer.js";
-
-function isAdminAccount(user) {
-  return Boolean(user && (user.role === "admin" || user.is_admin === true));
-}
+import { assertActiveAdminCanBeRemoved } from "./active-admin-invariant.js";
 
 function actorId(req) {
   return Number(req.auth?.user?.id || req.enhancementAuth?.user?.id || 0);
@@ -12,20 +9,6 @@ function actorId(req) {
 
 function actorEmail(req) {
   return req.auth?.user?.email || req.enhancementAuth?.user?.email || null;
-}
-
-async function hasAnotherActiveAdmin(client, userId) {
-  const result = await client.query(
-    `
-      select count(*)::int as count
-      from users
-      where id <> $1
-        and status = 'active'
-        and (role = 'admin' or is_admin = true)
-    `,
-    [userId],
-  );
-  return Number(result.rows[0]?.count || 0) > 0;
 }
 
 /**
@@ -65,15 +48,11 @@ export async function revokeAccountSafely(req, res) {
       return res.status(409).json({ error: "Ce compte est déjà révoqué." });
     }
 
-    if (target.status === "active" && isAdminAccount(target)) {
-      const hasAnother = await hasAnotherActiveAdmin(client, userId);
-      if (!hasAnother) {
-        await client.query("rollback");
-        return res.status(409).json({
-          error: "Le dernier compte administrateur actif ne peut pas être révoqué.",
-        });
-      }
-    }
+    await assertActiveAdminCanBeRemoved(
+      client,
+      target,
+      "Le dernier compte administrateur actif ne peut pas être révoqué.",
+    );
 
     const updatedResult = await client.query(
       `
@@ -105,7 +84,9 @@ export async function revokeAccountSafely(req, res) {
   } catch (error) {
     await client.query("rollback").catch(() => undefined);
     console.error("Révocation du compte impossible :", error);
-    return res.status(500).json({ error: "Révocation du compte impossible" });
+    return res.status(error.status || 500).json({
+      error: error.status ? error.message : "Révocation du compte impossible",
+    });
   } finally {
     client.release();
   }
@@ -211,12 +192,12 @@ export async function updateAdminRightSafely(req, res) {
       });
     }
 
-    if (!isAdmin && target.status === "active" && isAdminAccount(target)) {
-      const hasAnother = await hasAnotherActiveAdmin(client, userId);
-      if (!hasAnother) {
-        await client.query("rollback");
-        return res.status(409).json({ error: "Impossible de retirer le dernier administrateur actif." });
-      }
+    if (!isAdmin) {
+      await assertActiveAdminCanBeRemoved(
+        client,
+        target,
+        "Impossible de retirer le dernier administrateur actif.",
+      );
     }
 
     if (target.participant_id) {
@@ -259,7 +240,9 @@ export async function updateAdminRightSafely(req, res) {
   } catch (error) {
     await client.query("rollback").catch(() => undefined);
     console.error("Modification du droit administrateur impossible :", error);
-    return res.status(500).json({ error: "Modification du droit administrateur impossible" });
+    return res.status(error.status || 500).json({
+      error: error.status ? error.message : "Modification du droit administrateur impossible",
+    });
   } finally {
     client.release();
   }

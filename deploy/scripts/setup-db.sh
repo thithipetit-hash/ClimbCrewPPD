@@ -10,10 +10,15 @@ if [[ -f "$ENV_FILE" ]]; then
 fi
 
 : "${SETUP_TOKEN:?SETUP_TOKEN manquant}"
-BASE_URL="${PUBLIC_URL:-https://climbcrew.dip-tcs.com}"
-
-curl -fsS \
-  -H "X-Setup-Token: ${SETUP_TOKEN}" \
-  "${BASE_URL%/}/api/setup-db"
-
-echo
+# Execute inside the backend container so the maintenance route sees loopback.
+docker compose --env-file "$ENV_FILE" -f docker-compose.prod.yml exec -T backend node -e '
+(async () => {
+  const response = await fetch("http://127.0.0.1:3000/api/setup-db", {
+    method: "POST",
+    headers: { "X-Setup-Token": process.env.SETUP_TOKEN || "" },
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error("Database setup failed: HTTP " + response.status);
+  console.log(body);
+})().catch(error => { console.error(error.message); process.exitCode = 1; });
+'

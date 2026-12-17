@@ -9,6 +9,7 @@ import {
   validateChatReaction,
 } from "./validation.js";
 import { addRealisationKudo, removeRealisationKudo } from "./realisation-kudo-service.js";
+import { realisationVisibilitySql } from "./participant-resource-privacy.js";
 
 const CHAT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 const KUDO_REACTION = "👍";
@@ -20,7 +21,9 @@ const CHAT_REACTIONS_SQL = `coalesce((
   from (
     select r.reaction, r.participant_id, r.created_at
     from chat_message_reactions r
+    join participants reaction_participant on reaction_participant.id = r.participant_id
     where r.message_id = cm.id
+      and ($1::boolean = true or r.participant_id::text = $2::text or coalesce(reaction_participant.profile_public, false) = true)
       and not (
         r.reaction = '👍'
         and cm.kind = 'system'
@@ -30,12 +33,57 @@ const CHAT_REACTIONS_SQL = `coalesce((
     union all
     select '👍'::text, k.participant_id, k.created_at
     from realisation_kudos k
+    join participants kudo_participant on kudo_participant.id = k.participant_id
     where cm.kind = 'system'
       and cm.event_type = 'realisation'
       and cm.event_ref is not null
       and k.realisation_id = cm.event_ref
+      and ($1::boolean = true or k.participant_id::text = $2::text or coalesce(kudo_participant.profile_public, false) = true)
   ) reaction_items
 ), '[]'::json)`;
+function chatMessageVisibilitySql(messageAlias, isAdminParameter = "$1", participantIdParameter = "$2") {
+  const visibility = realisationVisibilitySql({
+    realisationAlias: "visible_realisation",
+    participantAlias: "visible_participant",
+    isAdminParameter,
+    participantIdParameter,
+  });
+  return `(
+    not (
+      ${messageAlias}.kind = 'system'
+      and ${messageAlias}.event_type = 'realisation'
+      and ${messageAlias}.event_ref is not null
+    )
+    or exists (
+      select 1
+      from realisations visible_realisation
+      left join participants visible_participant
+        on visible_participant.id::text = visible_realisation.participant_id::text
+      where visible_realisation.id = ${messageAlias}.event_ref
+        and ${visibility}
+    )
+  )`;
+}
+
+function chatViewer(req) {
+  return {
+    isAdmin: req.auth?.user?.role === "admin",
+    participantId: String(participantIdFromRequest(req) || ""),
+  };
+}
+
+async function readVisibleChatMessage(pool, messageId, req) {
+  const viewer = chatViewer(req);
+  const result = await pool.query(
+    `select cm.kind, cm.event_type as "eventType", cm.event_ref as "eventRef"
+     from chat_messages cm
+     where cm.id = $1
+       and ${chatMessageVisibilitySql("cm", "$2", "$3")}
+     limit 1`,
+    [messageId, viewer.isAdmin, viewer.participantId],
+  );
+  return result.rows[0] || null;
+}
 
 function isRealisationKudoMessage(message, reaction) {
   return reaction === KUDO_REACTION
@@ -45,8 +93,9 @@ function isRealisationKudoMessage(message, reaction) {
 }
 
 export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
-  app.get("/chat/messages", requireAuth, async (_req, res) => {
+  app.get("/chat/messages", requireAuth, async (req, res) => {
     try {
+      const viewer = chatViewer(req);
       let rows;
       try {
         ({ rows } = await pool.query(
@@ -54,12 +103,14 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
                   cm.attachment_name as "attachmentName", cm.attachment_mime_type as "attachmentMimeType",
                   cm.attachment_size as "attachmentSize", cm.kind, cm.event_type as "eventType", cm.event_ref as "eventRef",
                   cm.edited_at as "editedAt", cm.pinned, cm.poll,
-                  case when parent.id is null then null else json_build_object('id', parent.id, 'participantId', parent.participant_id, 'message', parent.message, 'attachmentName', parent.attachment_name) end as "replyTo",
+                  case when parent.id is null or not ${chatMessageVisibilitySql("parent")} then null else json_build_object('id', parent.id, 'participantId', parent.participant_id, 'message', parent.message, 'attachmentName', parent.attachment_name) end as "replyTo",
                   ${CHAT_REACTIONS_SQL} as reactions
            from chat_messages cm
            left join chat_messages parent on parent.id = cm.reply_to_id
+           where ${chatMessageVisibilitySql("cm")}
            order by cm.created_at desc
-           limit 200`
+           limit 200`,
+          [viewer.isAdmin, viewer.participantId],
         ));
       } catch (replyQueryError) {
         // Le repli ne couvre que l'absence historique de reply_to_id. Toute autre
@@ -74,8 +125,10 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
                   null::json as "replyTo",
                   ${CHAT_REACTIONS_SQL} as reactions
            from chat_messages cm
+           where ${chatMessageVisibilitySql("cm")}
            order by cm.created_at desc
-           limit 200`
+           limit 200`,
+          [viewer.isAdmin, viewer.participantId],
         ));
       }
       res.json(rows.reverse().map(publicMessageRow));
@@ -90,10 +143,13 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
       return res.status(403).json({ error: "Compte non relié à un grimpeur." });
     }
     try {
+      const viewer = chatViewer(req);
       const { rows } = await pool.query(
-        `select attachment_name, attachment_content
-         from chat_messages where id = $1 limit 1`,
-        [req.params.id],
+        `select cm.attachment_name, cm.attachment_content
+         from chat_messages cm
+         where cm.id = $1 and ${chatMessageVisibilitySql("cm", "$2", "$3")}
+         limit 1`,
+        [req.params.id, viewer.isAdmin, viewer.participantId],
       );
       const item = rows[0];
       if (!item?.attachment_content) return res.status(404).json({ error: "Fichier introuvable." });
@@ -119,7 +175,10 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
       if (!participantId) return res.status(403).json({ error: "Compte non relié à un grimpeur." });
       const message = validateChatMessage(req.body?.message);
       const replyToId = req.body?.replyToId == null ? null : Number(req.body.replyToId);
-      if (replyToId != null && (!Number.isInteger(replyToId) || !(await pool.query("select 1 from chat_messages where id=$1", [replyToId])).rowCount)) return res.status(400).json({ error: "Message cité invalide." });
+      if (replyToId != null && (
+        !Number.isInteger(replyToId)
+        || !(await readVisibleChatMessage(pool, replyToId, req))
+      )) return res.status(400).json({ error: "Message cité invalide." });
       let rows;
       if (replyToId == null) {
         // Envoi standard : ne dépend pas de la colonne reply_to_id afin que le
@@ -248,27 +307,38 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
     }
   });
 
-  app.get("/chat/kudos", requireAuth, async (_req, res) => {
+  app.get("/chat/kudos", requireAuth, async (req, res) => {
     try {
+      const viewer = chatViewer(req);
       const { rows } = await pool.query(`
         select participant_id as "participantId", count(*)::int as kudos
         from (
           select r.participant_id
           from chat_message_reactions r
           join chat_messages cm on cm.id = r.message_id
+          join participants donor on donor.id = r.participant_id
           where r.reaction = '👍'
+            and ($1::boolean = true or donor.id::text = $2::text or coalesce(donor.profile_public, false) = true)
             and not (
               cm.kind = 'system'
               and cm.event_type = 'realisation'
               and cm.event_ref is not null
             )
           union all
-          select participant_id
-          from realisation_kudos
+          select k.participant_id
+          from realisation_kudos k
+          join participants donor on donor.id = k.participant_id
+          join realisations r on r.id = k.realisation_id
+          left join participants owner on owner.id::text = r.participant_id::text
+          where ($1::boolean = true or donor.id::text = $2::text or coalesce(donor.profile_public, false) = true)
+            and ${realisationVisibilitySql({
+              realisationAlias: "r",
+              participantAlias: "owner",
+            })}
         ) kudo_sources
         group by participant_id
         order by kudos desc, participant_id asc
-      `);
+      `, [viewer.isAdmin, viewer.participantId]);
       return res.json(rows);
     } catch (error) { return res.status(500).json({ error: "Classement Kudos indisponible." }); }
   });
@@ -278,18 +348,14 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
       const participantId = participantIdFromRequest(req);
       if (!participantId) return res.status(403).json({ error: "Compte non relié à un grimpeur." });
       const reaction = validateChatReaction(req.body?.reaction);
-      const messageResult = await pool.query(
-        `select kind, event_type as "eventType", event_ref as "eventRef"
-         from chat_messages where id = $1 limit 1`,
-        [req.params.id],
-      );
-      const message = messageResult.rows[0];
+      const message = await readVisibleChatMessage(pool, req.params.id, req);
       if (!message) return res.status(404).json({ error: "Message introuvable." });
 
       if (isRealisationKudoMessage(message, reaction)) {
         const state = await addRealisationKudo(pool, {
           realisationId: message.eventRef,
           participantId,
+          isAdmin: req.auth?.user?.role === "admin",
         });
         return res.json({ ok: true, realisationId: message.eventRef, ...state });
       }
@@ -313,18 +379,14 @@ export function installChatRoutes(app, { requireAuth, requireAdmin, pool }) {
       const participantId = participantIdFromRequest(req);
       const reaction = validateChatReaction(req.body?.reaction);
       if (!participantId) return res.status(403).json({ error: "Compte non relié à un grimpeur." });
-      const messageResult = await pool.query(
-        `select kind, event_type as "eventType", event_ref as "eventRef"
-         from chat_messages where id = $1 limit 1`,
-        [req.params.id],
-      );
-      const message = messageResult.rows[0];
+      const message = await readVisibleChatMessage(pool, req.params.id, req);
       if (!message) return res.status(404).json({ error: "Message introuvable." });
 
       if (isRealisationKudoMessage(message, reaction)) {
         const state = await removeRealisationKudo(pool, {
           realisationId: message.eventRef,
           participantId,
+          isAdmin: req.auth?.user?.role === "admin",
         });
         return res.json({ ok: true, realisationId: message.eventRef, ...state });
       }

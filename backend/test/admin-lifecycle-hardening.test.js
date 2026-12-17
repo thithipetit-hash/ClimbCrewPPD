@@ -7,6 +7,7 @@ const participantLifecycleSource = await readFile(new URL("../admin-users/partic
 const routesSource = await readFile(new URL("../admin-users/explicit-routes.js", import.meta.url), "utf8");
 const deploymentSource = await readFile(new URL("../deployment-compatibility.js", import.meta.url), "utf8");
 const productionEnvExample = await readFile(new URL("../../.env.production.example", import.meta.url), "utf8");
+const invariantSource = await readFile(new URL("../admin-users/active-admin-invariant.js", import.meta.url), "utf8");
 
 test("la révocation utilise explicitement le contrôleur avec garde-fous", () => {
   assert.match(routesSource, /app\.post\("\/admin\/auth\/users\/:id\/revoke", requireAuth, requireAdmin, revokeAccountSafely\)/);
@@ -18,9 +19,10 @@ test("un administrateur ne peut pas révoquer son propre compte", () => {
 });
 
 test("le dernier administrateur actif ne peut pas être révoqué", () => {
-  assert.match(lifecycleSource, /status = 'active'/);
-  assert.match(lifecycleSource, /role = 'admin' or is_admin = true/);
-  assert.match(lifecycleSource, /hasAnotherActiveAdmin/);
+  assert.match(invariantSource, /status = 'active'/);
+  assert.match(invariantSource, /role = 'admin' or is_admin = true/);
+  assert.match(invariantSource, /pg_advisory_xact_lock/);
+  assert.match(lifecycleSource, /assertActiveAdminCanBeRemoved/);
   assert.match(lifecycleSource, /Le dernier compte administrateur actif ne peut pas être révoqué/);
 });
 

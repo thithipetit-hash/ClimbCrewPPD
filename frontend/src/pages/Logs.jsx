@@ -203,12 +203,18 @@ export default function Logs({
       return;
     }
 
+    const currentPassword = window.prompt("Saisir votre mot de passe administrateur actuel");
+    if (!currentPassword) {
+      setBackupStatus("Restauration annulée : réauthentification requise.");
+      return;
+    }
+
     try {
       setBackupBusy(true);
       setBackupStatus(`Restauration de ${fileName}… Ne pas fermer cette page.`);
       const result = await apiFetch(`/admin/backups/${encodeURIComponent(fileName)}/restore`, {
         method: "POST",
-        body: JSON.stringify({ confirm: "RESTAURER" }),
+        body: JSON.stringify({ confirm: "RESTAURER", currentPassword }),
       });
       setBackupStatus(`${result.message || "Restauration terminée."} Reconnexion dans quelques secondes…`);
       window.setTimeout(() => window.location.reload(), 6000);
@@ -351,10 +357,10 @@ export default function Logs({
           <Button onClick={createBackupNow} disabled={backupBusy}>Sauvegarder maintenant</Button>
           <Button variant="secondary" onClick={loadBackups} disabled={backupBusy}>Actualiser la liste</Button>
           <label className="pill" style={{ cursor: backupBusy ? "default" : "pointer", opacity: backupBusy ? 0.6 : 1 }}>
-            Importer une sauvegarde .dump
+            Importer une sauvegarde .dump ou .dump.ccbk
             <input
               type="file"
-              accept=".dump,application/octet-stream"
+              accept=".dump,.ccbk,application/octet-stream"
               disabled={backupBusy}
               style={{ display: "none" }}
               onChange={importDatabaseBackup}

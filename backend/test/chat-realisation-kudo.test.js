@@ -5,10 +5,13 @@ import { readFile } from "node:fs/promises";
 import { installChatRoutes } from "../chat-routes.js";
 
 function createChatReactionHarness(pool) {
+  let listMessages = null;
   let postReaction = null;
   let deleteReaction = null;
   const app = {
-    get() {},
+    get(path, ...handlers) {
+      if (path === "/chat/messages") listMessages = handlers.at(-1);
+    },
     patch() {},
     post(path, ...handlers) {
       if (path === "/chat/messages/:id/reactions") postReaction = handlers.at(-1);
@@ -22,7 +25,7 @@ function createChatReactionHarness(pool) {
     requireAdmin: (_req, _res, next) => next(),
     pool,
   });
-  return { postReaction, deleteReaction };
+  return { listMessages, postReaction, deleteReaction };
 }
 
 function responseHarness() {
@@ -40,17 +43,17 @@ test("un Kudo donné dans le chat sur une réalisation est enregistré comme Kud
     async query(sql, params = []) {
       const text = String(sql).replace(/\s+/g, " ").trim();
       queries.push({ text, params });
-      if (/from chat_messages where id = \$1 limit 1/i.test(text)) {
+      if (/from chat_messages cm/i.test(text)) {
         return { rowCount: 1, rows: [{ kind: "system", eventType: "realisation", eventRef: "real-1" }] };
       }
-      if (/select participant_id from realisations/i.test(text)) {
+      if (/select r\.participant_id/i.test(text)) {
         return { rowCount: 1, rows: [{ participant_id: "99" }] };
       }
       if (/insert into realisation_kudos/i.test(text)) {
         return { rowCount: 1, rows: [] };
       }
-      if (/select participant_id::text as "participantId"/i.test(text)) {
-        return { rowCount: 1, rows: [{ participantId: "7" }] };
+      if (/as "kudosCount"/i.test(text)) {
+        return { rowCount: 1, rows: [{ kudosCount: 1, participantIds: ["7"] }] };
       }
       throw new Error(`Requête inattendue : ${text}`);
     },
@@ -81,14 +84,17 @@ test("retirer le Kudo depuis le chat retire le Kudo de la réalisation", async (
     async query(sql, params = []) {
       const text = String(sql).replace(/\s+/g, " ").trim();
       queries.push({ text, params });
-      if (/from chat_messages where id = \$1 limit 1/i.test(text)) {
+      if (/from chat_messages cm/i.test(text)) {
         return { rowCount: 1, rows: [{ kind: "system", eventType: "realisation", eventRef: "real-1" }] };
+      }
+      if (/select r\.participant_id/i.test(text)) {
+        return { rowCount: 1, rows: [{ participant_id: "99" }] };
       }
       if (/delete from realisation_kudos/i.test(text)) {
         return { rowCount: 1, rows: [] };
       }
-      if (/select participant_id::text as "participantId"/i.test(text)) {
-        return { rowCount: 0, rows: [] };
+      if (/as "kudosCount"/i.test(text)) {
+        return { rowCount: 1, rows: [{ kudosCount: 0, participantIds: [] }] };
       }
       throw new Error(`Requête inattendue : ${text}`);
     },
@@ -136,4 +142,44 @@ test("la migration reprend les anciens Kudos de réalisation du chat sans conser
   assert.match(migration, /reaction\.reaction = '👍'/);
   assert.match(migration, /reaction\.participant_id::text <> realisation\.participant_id::text/);
   assert.match(migration, /delete from chat_message_reactions/i);
+});
+
+test("l'historique du chat filtre les réalisations privées et leurs citations", async () => {
+  let captured = null;
+  const pool = {
+    async query(sql, params) {
+      captured = { sql: String(sql), params };
+      return { rowCount: 0, rows: [] };
+    },
+  };
+  const { listMessages } = createChatReactionHarness(pool);
+  const res = responseHarness();
+  await listMessages({ auth: { user: { participantId: "7", role: "user" } } }, res);
+
+  assert.deepEqual(res.body, []);
+  assert.deepEqual(captured.params, [false, "7"]);
+  assert.match(captured.sql, /visible_participant\.profile_public/);
+  assert.match(captured.sql, /visible_realisation\.id = parent\.event_ref/);
+  assert.match(captured.sql, /visible_realisation\.id = cm\.event_ref/);
+});
+
+test("une réaction ne peut pas cibler un événement de réalisation masqué", async () => {
+  const queries = [];
+  const pool = {
+    async query(sql) {
+      queries.push(String(sql));
+      return { rowCount: 0, rows: [] };
+    },
+  };
+  const { postReaction } = createChatReactionHarness(pool);
+  const res = responseHarness();
+  await postReaction({
+    params: { id: "12" },
+    body: { reaction: "👍" },
+    auth: { user: { participantId: "7", role: "user" } },
+  }, res);
+
+  assert.equal(res.statusCode, 404);
+  assert.equal(queries.length, 1);
+  assert.match(queries[0], /visible_participant\.profile_public/);
 });

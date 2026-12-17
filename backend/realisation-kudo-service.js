@@ -1,25 +1,49 @@
+import { realisationVisibilitySql } from "./participant-resource-privacy.js";
+
 function normalizedParticipantId(value) {
   return String(value || "").trim();
 }
 
-async function readRealisationKudoState(db, realisationId, participantId = "") {
+async function readRealisationKudoState(db, realisationId, participantId = "", isAdmin = false) {
   const result = await db.query(
-    `select participant_id::text as "participantId"
-     from realisation_kudos
-     where realisation_id = $1
-     order by created_at asc, participant_id asc`,
-    [realisationId],
+    `select count(*)::integer as "kudosCount",
+            coalesce(
+              array_agg(k.participant_id::text order by k.created_at asc, k.participant_id asc)
+                filter (where $2::boolean = true or k.participant_id::text = $3::text or coalesce(donor.profile_public, false) = true),
+              array[]::text[]
+            ) as "participantIds"
+     from realisation_kudos k
+     join participants donor on donor.id = k.participant_id
+     where k.realisation_id = $1`,
+    [realisationId, Boolean(isAdmin), participantId],
   );
-  const participantIds = result.rows.map((row) => String(row.participantId));
+  const participantIds = (result.rows[0]?.participantIds || []).map(String);
   const currentParticipantId = normalizedParticipantId(participantId);
   return {
-    kudosCount: participantIds.length,
+    kudosCount: Number(result.rows[0]?.kudosCount || 0),
     kudosParticipantIds: participantIds,
     kudosByMe: currentParticipantId ? participantIds.includes(currentParticipantId) : false,
   };
 }
 
-export async function addRealisationKudo(db, { realisationId, participantId }) {
+async function readVisibleRealisation(db, { realisationId, participantId, isAdmin }) {
+  return db.query(
+    `select r.participant_id
+     from realisations r
+     left join participants p on p.id::text = r.participant_id::text
+     where r.id = $1
+       and ${realisationVisibilitySql({
+         realisationAlias: "r",
+         participantAlias: "p",
+         isAdminParameter: "$2",
+         participantIdParameter: "$3",
+       })}
+     limit 1`,
+    [realisationId, Boolean(isAdmin), participantId],
+  );
+}
+
+export async function addRealisationKudo(db, { realisationId, participantId, isAdmin = false }) {
   const donorId = normalizedParticipantId(participantId);
   if (!donorId) {
     const error = new Error("Compte non relié à un grimpeur");
@@ -27,10 +51,11 @@ export async function addRealisationKudo(db, { realisationId, participantId }) {
     throw error;
   }
 
-  const realisation = await db.query(
-    "select participant_id from realisations where id = $1 limit 1",
-    [realisationId],
-  );
+  const realisation = await readVisibleRealisation(db, {
+    realisationId,
+    participantId: donorId,
+    isAdmin,
+  });
   if (!realisation.rowCount) {
     const error = new Error("Réalisation introuvable");
     error.status = 404;
@@ -48,10 +73,9 @@ export async function addRealisationKudo(db, { realisationId, participantId }) {
      on conflict (realisation_id, participant_id) do nothing`,
     [realisationId, donorId],
   );
-  return readRealisationKudoState(db, realisationId, donorId);
+  return readRealisationKudoState(db, realisationId, donorId, isAdmin);
 }
-
-export async function removeRealisationKudo(db, { realisationId, participantId }) {
+export async function removeRealisationKudo(db, { realisationId, participantId, isAdmin = false }) {
   const donorId = normalizedParticipantId(participantId);
   if (!donorId) {
     const error = new Error("Compte non relié à un grimpeur");
@@ -59,9 +83,20 @@ export async function removeRealisationKudo(db, { realisationId, participantId }
     throw error;
   }
 
+  const realisation = await readVisibleRealisation(db, {
+    realisationId,
+    participantId: donorId,
+    isAdmin,
+  });
+  if (!realisation.rowCount) {
+    const error = new Error("Réalisation introuvable");
+    error.status = 404;
+    throw error;
+  }
+
   await db.query(
     "delete from realisation_kudos where realisation_id = $1 and participant_id = $2",
     [realisationId, donorId],
   );
-  return readRealisationKudoState(db, realisationId, donorId);
+  return readRealisationKudoState(db, realisationId, donorId, isAdmin);
 }

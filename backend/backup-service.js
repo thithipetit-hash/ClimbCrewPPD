@@ -7,6 +7,13 @@ import { promisify } from "node:util";
 import { getPool } from "./admin-users/database.js";
 import { sendBackupEmail } from "./admin-users/email-service.js";
 import { markSchedulerDegraded, markSchedulerDisabled, markSchedulerHealthy } from "./scheduler-health.js";
+import {
+  decryptBackupFile,
+  encryptBackupFile,
+  encryptedBackupFileName,
+  isEncryptedBackupBytes,
+  parseBackupEmailEncryptionKey,
+} from "./admin-users/backup-encryption.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -23,6 +30,7 @@ const BACKUP_HOUR = Math.min(23, Math.max(0, Number(process.env.BACKUP_HOUR || 3
 const BACKUP_RECIPIENT = String(process.env.BACKUP_RECIPIENT || "").trim().toLowerCase();
 const BACKUP_RETENTION_DAYS = Math.max(7, Number(process.env.BACKUP_RETENTION_DAYS || 35));
 const BACKUP_UPLOAD_MAX_BYTES = Math.max(1024 * 1024, Number(process.env.BACKUP_UPLOAD_MAX_BYTES || 50 * 1024 * 1024));
+const BACKUP_LOCAL_ENCRYPTION_ENABLED = envBoolean("BACKUP_LOCAL_ENCRYPTION_ENABLED", false);
 const BACKUP_SCHEDULER_FLAG = Symbol.for("climbcrew.backupScheduler.started");
 const EMAIL_RETRY_MS = 60 * 60 * 1000;
 
@@ -88,13 +96,44 @@ async function validateDumpFile(filePath) {
   return stats;
 }
 
+function localBackupFileName(fileName) {
+  return BACKUP_LOCAL_ENCRYPTION_ENABLED && !String(fileName).endsWith(".ccbk")
+    ? encryptedBackupFileName(fileName)
+    : fileName;
+}
+
+async function withPlaintextBackup(fileName, operation) {
+  const filePath = backupPath(fileName);
+  if (!fileName.endsWith(".ccbk")) return operation(filePath);
+
+  const temporaryPath = `${filePath}.${process.pid}.decrypted.tmp`;
+  await fs.rm(temporaryPath, { force: true });
+  try {
+    await decryptBackupFile({
+      inputPath: filePath,
+      outputPath: temporaryPath,
+      key: parseBackupEmailEncryptionKey(),
+    });
+    return await operation(temporaryPath);
+  } finally {
+    await fs.rm(temporaryPath, { force: true }).catch(() => undefined);
+  }
+}
+
+async function validateStoredBackup(fileName) {
+  return withPlaintextBackup(fileName, validateDumpFile);
+}
+
 async function createBackupInternal({ reason = "manual", fixedFileName = "" } = {}) {
   await ensureBackupDirectory();
   const fileName = fixedFileName || buildBackupFilename(reason);
-  const finalPath = backupPath(fileName);
-  const temporaryPath = `${finalPath}.tmp`;
+  const storedFileName = localBackupFileName(fileName);
+  const finalPath = backupPath(storedFileName);
+  const temporaryPath = `${backupPath(fileName)}.tmp`;
+  const encryptedTemporaryPath = `${finalPath}.tmp`;
 
   await fs.rm(temporaryPath, { force: true });
+  await fs.rm(encryptedTemporaryPath, { force: true });
   try {
     await runPgTool("pg_dump", [
       "--format=custom",
@@ -106,16 +145,27 @@ async function createBackupInternal({ reason = "manual", fixedFileName = "" } = 
       DATABASE_URL,
     ]);
     const stats = await validateDumpFile(temporaryPath);
-    await fs.rename(temporaryPath, finalPath);
+    if (BACKUP_LOCAL_ENCRYPTION_ENABLED) {
+      await encryptBackupFile({
+        inputPath: temporaryPath,
+        outputPath: encryptedTemporaryPath,
+        key: parseBackupEmailEncryptionKey(),
+      });
+      await fs.rename(encryptedTemporaryPath, finalPath);
+      await fs.rm(temporaryPath, { force: true });
+    } else {
+      await fs.rename(temporaryPath, finalPath);
+    }
     await pruneOldBackups();
     return {
-      fileName,
+      fileName: storedFileName,
       size: stats.size,
       createdAt: new Date().toISOString(),
       reason: safeReason(reason),
     };
   } catch (error) {
     await fs.rm(temporaryPath, { force: true }).catch(() => undefined);
+    await fs.rm(encryptedTemporaryPath, { force: true }).catch(() => undefined);
     throw error;
   }
 }
@@ -141,13 +191,14 @@ async function wasEmailed(fileName) {
 export async function sendBackupByEmail(fileName) {
   assertBackupEnabled();
   assertBackupRecipientConfigured();
-  const filePath = backupPath(fileName);
-  const stats = await validateDumpFile(filePath);
-  const result = await sendBackupEmail({
-    to: BACKUP_RECIPIENT,
-    filePath,
-    fileName,
-    size: stats.size,
+  const result = await withPlaintextBackup(fileName, async (filePath) => {
+    const stats = await validateDumpFile(filePath);
+    return sendBackupEmail({
+      to: BACKUP_RECIPIENT,
+      filePath,
+      fileName: fileName.replace(/\.ccbk$/, ""),
+      size: stats.size,
+    });
   });
   if (result.sent) await markEmailed(fileName);
   return result;
@@ -193,22 +244,48 @@ export async function listBackups() {
 
 export async function importBackupBuffer(buffer, sourceName = "") {
   assertBackupEnabled();
+  const sourceEncrypted = isEncryptedBackupBytes(buffer);
   if (!Buffer.isBuffer(buffer) || buffer.length < 1024) {
     throw new Error("Fichier de sauvegarde absent ou trop petit");
   }
-  if (buffer.length > BACKUP_UPLOAD_MAX_BYTES) {
+  if (buffer.length > BACKUP_UPLOAD_MAX_BYTES + (sourceEncrypted ? 64 : 0)) {
     throw new Error(`Sauvegarde trop volumineuse (${BACKUP_UPLOAD_MAX_BYTES} octets maximum)`);
   }
 
   return queueOperation(async () => {
     await ensureBackupDirectory();
-    const fileName = buildBackupFilename("imported");
+    const baseFileName = buildBackupFilename("imported");
+    const fileName = sourceEncrypted
+      ? encryptedBackupFileName(baseFileName)
+      : localBackupFileName(baseFileName);
     const finalPath = backupPath(fileName);
-    const temporaryPath = `${finalPath}.tmp`;
+    const temporaryPath = `${backupPath(baseFileName)}.tmp`;
+    const encryptedTemporaryPath = `${finalPath}.tmp`;
+    const decryptedTemporaryPath = `${temporaryPath}.decrypted`;
     try {
       await fs.writeFile(temporaryPath, buffer, { mode: 0o600 });
-      await validateDumpFile(temporaryPath);
-      await fs.rename(temporaryPath, finalPath);
+      if (sourceEncrypted) {
+        await decryptBackupFile({
+          inputPath: temporaryPath,
+          outputPath: decryptedTemporaryPath,
+          key: parseBackupEmailEncryptionKey(),
+        });
+        await validateDumpFile(decryptedTemporaryPath);
+        await fs.rename(temporaryPath, finalPath);
+      } else {
+        await validateDumpFile(temporaryPath);
+        if (BACKUP_LOCAL_ENCRYPTION_ENABLED) {
+          await encryptBackupFile({
+            inputPath: temporaryPath,
+            outputPath: encryptedTemporaryPath,
+            key: parseBackupEmailEncryptionKey(),
+          });
+          await fs.rename(encryptedTemporaryPath, finalPath);
+          await fs.rm(temporaryPath, { force: true });
+        } else {
+          await fs.rename(temporaryPath, finalPath);
+        }
+      }
       await pruneOldBackups();
       return {
         fileName,
@@ -218,7 +295,10 @@ export async function importBackupBuffer(buffer, sourceName = "") {
       };
     } catch (error) {
       await fs.rm(temporaryPath, { force: true }).catch(() => undefined);
+      await fs.rm(encryptedTemporaryPath, { force: true }).catch(() => undefined);
       throw error;
+    } finally {
+      await fs.rm(decryptedTemporaryPath, { force: true }).catch(() => undefined);
     }
   });
 }
@@ -249,17 +329,15 @@ async function revokeRestoredSessions() {
 export async function restoreBackup(fileName) {
   assertBackupEnabled();
   return queueOperation(async () => {
-    const requestedPath = backupPath(fileName);
-    await validateDumpFile(requestedPath);
+    await validateStoredBackup(fileName);
 
     const safetyBackup = await createBackupInternal({ reason: "pre-restore" });
-    const safetyPath = backupPath(safetyBackup.fileName);
     let poolClosed = false;
 
     try {
       await getPool().end();
       poolClosed = true;
-      await restoreDumpFile(requestedPath);
+      await withPlaintextBackup(fileName, restoreDumpFile);
       await revokeRestoredSessions();
       return {
         ok: true,
@@ -270,7 +348,7 @@ export async function restoreBackup(fileName) {
     } catch (error) {
       if (poolClosed) {
         try {
-          await restoreDumpFile(safetyPath);
+          await withPlaintextBackup(safetyBackup.fileName, restoreDumpFile);
           await revokeRestoredSessions();
           error.message = `${error.message || error} — la sauvegarde de sécurité ${safetyBackup.fileName} a été réappliquée.`;
         } catch (rollbackError) {
@@ -308,6 +386,8 @@ export function getBackupConfig() {
     emailConfigured: Boolean(BACKUP_RECIPIENT),
     retentionDays: BACKUP_RETENTION_DAYS,
     uploadMaxBytes: BACKUP_UPLOAD_MAX_BYTES,
+    localEncryptionEnabled: BACKUP_LOCAL_ENCRYPTION_ENABLED,
+    localEncryptionConfigured: Boolean(process.env.BACKUP_EMAIL_ENCRYPTION_KEY),
   };
 }
 
@@ -316,7 +396,7 @@ async function schedulerTick() {
   const local = localParts();
   if (local.hour < BACKUP_HOUR) return;
 
-  const fileName = scheduledFilename(local.date);
+  const fileName = localBackupFileName(scheduledFilename(local.date));
   const filePath = backupPath(fileName);
   let exists = true;
   try {
@@ -327,7 +407,7 @@ async function schedulerTick() {
 
   if (!exists) {
     console.log(`[backup] création de la sauvegarde journalière ${fileName}`);
-    await createBackup({ reason: "scheduled", fixedFileName: fileName });
+    await createBackup({ reason: "scheduled", fixedFileName: scheduledFilename(local.date) });
   }
 
   // La sauvegarde locale quotidienne reste active même sans destinataire e-mail.

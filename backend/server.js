@@ -28,6 +28,7 @@ import {
 } from "./admin-users/explicit-routes.js";
 import { createRuntimeConfig, createDatabasePool } from "./config/runtime-config.js";
 import { installHttpStack } from "./middleware/http-stack.js";
+import { isLoopbackMaintenanceRequest } from "./admin-users/maintenance-hardening.js";
 import {
   nowPlus,
   hashToken,
@@ -69,6 +70,9 @@ const { authRateLimit, resetRateLimit } = installHttpStack(app, config, {
 });
 
 function requireSetupAccess(req, res, next) {
+  if (!isLoopbackMaintenanceRequest(req)) {
+    return res.status(404).json({ ok: false, error: "Route introuvable" });
+  }
   if (req.query.setupToken || req.query.token) {
     return res.status(400).json({
       ok: false,

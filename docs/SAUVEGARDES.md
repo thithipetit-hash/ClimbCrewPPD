@@ -24,6 +24,11 @@ Variables :
 - `BACKUP_RECIPIENT=sauvegardes@example.invalid`
 - `BACKUP_RETENTION_DAYS=35`
 - `BACKUP_UPLOAD_MAX_BYTES=52428800`
+- `BACKUP_LOCAL_ENCRYPTION_ENABLED=false` par défaut. Une fois activé explicitement,
+  les nouvelles sauvegardes locales utilisent le format AES-256-GCM `.dump.ccbk` ;
+  les anciens `.dump` restent compatibles.
+- `BACKUP_EMAIL_ENCRYPTION_KEY` fournit la clé de 32 octets utilisée pour les
+  sauvegardes chiffrées. Elle doit être conservée hors du serveur et de la boîte mail.
 
 ## Administration
 
@@ -36,6 +41,7 @@ La page Administration permet :
 5. **Restaurer** : remplace la base active par le dump sélectionné.
 
 Toutes ces routes sont protégées par authentification administrateur et CSRF.
+La restauration exige en plus le mot de passe administrateur courant.
 
 ## Sécurité de la restauration
 

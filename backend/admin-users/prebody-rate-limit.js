@@ -46,6 +46,7 @@ const GENERAL_JSON_MAX_BYTES = boundedInteger(
 // Une fois la capacité atteinte, les nouvelles IP partagent OVERFLOW_IP : cela
 // empêche aussi le limiteur historique non purgé de créer de nouvelles clés.
 const buckets = new Map();
+let nextBucketCleanupAt = 0;
 
 function requestPath(req) {
   return String(req.path || req.url || "/").split("?")[0] || "/";
@@ -56,9 +57,23 @@ function contentLength(req) {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-function canonicalClientIp(req) {
+export function pruneExpiredPreBodyBuckets(now = Date.now(), { force = false } = {}) {
+  if (!force && now < nextBucketCleanupAt) return 0;
+  let removed = 0;
+  for (const [key, bucket] of buckets.entries()) {
+    if (!bucket || bucket.expiresAt <= now) {
+      buckets.delete(key);
+      removed += 1;
+    }
+  }
+  nextBucketCleanupAt = now + WINDOW_MS;
+  return removed;
+}
+
+function canonicalClientIp(req, now = Date.now()) {
   const actualIp = String(req.ip || req.socket?.remoteAddress || "unknown").trim() || "unknown";
   if (buckets.has(actualIp)) return actualIp;
+  pruneExpiredPreBodyBuckets(now);
   if (buckets.size < MAX_TRACKED_CLIENTS) return actualIp;
   return OVERFLOW_IP;
 }
@@ -123,7 +138,8 @@ export function preBodyRequestGuard(req, res, next) {
     return res.status(413).json({ error: "Corps de requête trop volumineux" });
   }
 
-  const canonicalIp = canonicalClientIp(req);
+  const now = Date.now();
+  const canonicalIp = canonicalClientIp(req, now);
   req[CANONICAL_RATE_LIMIT_IP] = canonicalIp;
 
   // Les anciens contrôleurs lisent X-Forwarded-For. On leur fournit la même clé
@@ -135,7 +151,7 @@ export function preBodyRequestGuard(req, res, next) {
     return next();
   }
 
-  const bucket = takeBucket(canonicalIp);
+  const bucket = takeBucket(canonicalIp, now);
   if (!bucket.allowed) {
     res.setHeader("Retry-After", String(bucket.retryAfterSeconds));
     return res.status(429).json({ error: "Trop de tentatives. Réessaie plus tard." });

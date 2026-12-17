@@ -24,6 +24,12 @@ export function rejectMaintenanceTokenInQuery(req, res, next) {
   next();
 }
 
+export function isLoopbackMaintenanceRequest(req) {
+  const isLoopback = (value) => ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
+    .includes(String(value || "").trim().toLowerCase());
+  return isLoopback(req?.socket?.remoteAddress) && isLoopback(req?.ip);
+}
+
 /**
  * Endpoint de santé public : il indique uniquement si l'API et PostgreSQL
  * répondent. Le détail technique reste dans les journaux serveur.

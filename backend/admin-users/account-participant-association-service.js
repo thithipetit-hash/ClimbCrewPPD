@@ -2,6 +2,7 @@ import { getPool } from "./database.js";
 import { writeAccessLog } from "./access-log-service.js";
 import { serializeUser } from "./user-serializer.js";
 import { setUserParticipantAssociationWithAdminRight } from "./participant-admin-right-service.js";
+import { assertActiveAdminCanBeRemoved } from "./active-admin-invariant.js";
 
 /**
  * Complète l'association synchronisée : lorsqu'un compte est dissocié de toute
@@ -33,25 +34,11 @@ export async function setAccountParticipantAssociation(req, res) {
       return res.status(404).json({ error: "Compte introuvable" });
     }
 
-    const isActiveAdmin = user.status === "active" && (user.role === "admin" || user.is_admin === true);
-    if (isActiveAdmin) {
-      const remaining = await client.query(
-        `
-          select count(*)::int as count
-          from users
-          where id <> $1
-            and status = 'active'
-            and (role = 'admin' or is_admin = true)
-        `,
-        [userId],
-      );
-      if (Number(remaining.rows[0]?.count || 0) < 1) {
-        await client.query("rollback");
-        return res.status(409).json({
-          error: "Le dernier administrateur actif ne peut pas être dissocié de sa fiche.",
-        });
-      }
-    }
+    await assertActiveAdminCanBeRemoved(
+      client,
+      user,
+      "Le dernier administrateur actif ne peut pas être dissocié de sa fiche.",
+    );
 
     const updatedResult = await client.query(
       `
@@ -82,7 +69,9 @@ export async function setAccountParticipantAssociation(req, res) {
   } catch (error) {
     await client.query("rollback").catch(() => undefined);
     console.error("Dissociation du compte impossible :", error);
-    return res.status(500).json({ error: "Dissociation du compte impossible" });
+    return res.status(error.status || 500).json({
+      error: error.status ? error.message : "Dissociation du compte impossible",
+    });
   } finally {
     client.release();
   }

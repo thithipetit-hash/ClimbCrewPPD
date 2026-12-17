@@ -36,7 +36,7 @@ export function safeReason(value = "manual") {
 }
 
 export function isSafeBackupFilename(fileName) {
-  return /^climbcrew-[a-z0-9-]+-\d{4}-\d{2}-\d{2}-\d{6}\.dump$/.test(String(fileName || ""));
+  return /^climbcrew-[a-z0-9-]+-\d{4}-\d{2}-\d{2}-\d{6}\.dump(?:\.ccbk)?$/.test(String(fileName || ""));
 }
 
 export function buildBackupFilename(reason = "manual", date = new Date()) {
