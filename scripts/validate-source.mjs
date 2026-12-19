@@ -6,6 +6,7 @@ function fail(message) {
 }
 
 const app = fs.readFileSync("frontend/src/App.jsx", "utf8");
+const appTabContent = fs.readFileSync("frontend/src/components/AppTabContent.jsx", "utf8");
 const realisationPersistence = fs.readFileSync("frontend/src/hooks/useRealisationPersistence.js", "utf8");
 const planningView = fs.readFileSync("frontend/src/lib/planning-view.js", "utf8");
 const domain = fs.readFileSync("frontend/src/lib/domain.js", "utf8");
@@ -115,7 +116,9 @@ if (app.includes("multi-signup") || app.includes('name="participantIds"')) fail(
 if (app.includes("Sans nom") || app.includes("Voie sans nom")) fail("un libellé Sans nom est encore affiché");
 if (!domain.includes("function formatRouteName(route)")) fail("formatage ouvreur puis nom de voie absent");
 if (!app.includes("createRealisationPersistenceActions({")
-    || !app.includes("deleteRealisation={deleteRealisation}")
+    || !app.includes('import AppTabContent from "./components/AppTabContent.jsx";')
+    || !/<AppTabContent\s+tab=\{tab\}[\s\S]*?context=\{\{[\s\S]*?\bdeleteRealisation\b[\s\S]*?\}\}/.test(app)
+    || !/<Progression\b[\s\S]*?deleteRealisation=\{c\.deleteRealisation\}/.test(appTabContent)
     || !realisationPersistence.includes("function deleteRealisation(realisation)")
     || !realisationPersistence.includes('method: "DELETE"')) {
   fail("suppression de réalisation absente de la progression");

@@ -1,5 +1,5 @@
-import { normalizedId, symmetricDifference, assertSessionCapacity, evaluateSessionMutation, canMutateSessionParticipant } from "./session-mutation-policy.js";
-export { assertSessionCapacity, evaluateSessionMutation, canMutateSessionParticipant } from "./session-mutation-policy.js";
+import { normalizedId, symmetricDifference, assertSessionCapacity, evaluateSessionMutation } from "./session-mutation-policy.js";
+export { assertSessionCapacity, evaluateSessionMutation } from "./session-mutation-policy.js";
 import { getPool } from "./database.js";
 import { validateSessionPayload } from "../validation.js";
 import { getDefaultSessionStatus } from "../../shared/session-default-status.js";
@@ -40,20 +40,6 @@ async function mutateSessionParticipant(req, res, { remove = false } = {}) {
     }
 
     await client.query("begin");
-    const privileges = await loadActorPrivileges(client, actorParticipantId);
-    const canManageSession = isSessionManager(privileges);
-    if (!canMutateSessionParticipant({
-      targetParticipantId,
-      actorParticipantId,
-      isAdmin,
-      canManageSession,
-    })) {
-      await client.query("rollback");
-      return res.status(403).json({
-        error: "Vous ne pouvez modifier que votre propre inscription.",
-      });
-    }
-
     const sessionResult = await client.query(
       `select id, date, slot, status, encadrant_id, referent_id
        from sessions where id = $1 for update`,
@@ -69,6 +55,8 @@ async function mutateSessionParticipant(req, res, { remove = false } = {}) {
       }
 
       const requestedSession = validateSessionPayload(req.body?.session || {}, req.params.id);
+      const privileges = await loadActorPrivileges(client, actorParticipantId);
+      const canManageSession = isSessionManager(privileges);
       const defaultStatus = getDefaultSessionStatus(requestedSession.date, requestedSession.slot);
       const resolvedStatus = requestedSession.status || defaultStatus;
       const roleSelection = normalizeSessionRoles({
