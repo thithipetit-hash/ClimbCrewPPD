@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { APP_VERSION } from "./lib/version.js";
 import { FFME_COMPETENCES, getFfmePdfPath } from "./lib/competences-ffme.js";
 import App from "./App.jsx";
-import Competences from "./pages/Competences.jsx";
+const Competences = React.lazy(() => import("./pages/Competences.jsx"));
 import AppPageOutlet from "./components/AppPageOutlet.jsx";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import "./styles/climbcrew-enhancements.css";
@@ -71,6 +71,7 @@ function OfflineCompetences() {
   }, []);
 
   return (
+    <React.Suspense fallback={<main className="card" role="status">Chargement de la bibliothèque…</main>}>
     <>
       <header className="card competences-autonomous-header">
         <strong>ClimbCrew · Bibliothèque de compétences</strong>
@@ -83,6 +84,7 @@ function OfflineCompetences() {
         <Competences accountId="autonome" standalone onOfflineFailure={reportOfflineFailure} />
       </main>
     </>
+    </React.Suspense>
   );
 }
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const routeVideoSource = await readFile(new URL("../route-video-routes.js", import.meta.url), "utf8");
-const realisationSource = await readFile(new URL("../realisation-management-routes.js", import.meta.url), "utf8");
+const realisationSource = await readFile(new URL("../realisation-video-routes.js", import.meta.url), "utf8");
 const videoPolicySource = await readFile(new URL("../video-upload-policy.js", import.meta.url), "utf8");
 const migration = await readFile(new URL("../database/migrations/008_video_upload_cleanup.sql", import.meta.url), "utf8");
 

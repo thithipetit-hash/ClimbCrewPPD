@@ -17,6 +17,8 @@ test("les métriques HTTP excluent la query string et arrondissent la durée", (
     status: 200,
     durationMs: 123.5,
     slow: false,
+    userId: null,
+    contentLength: 0,
   });
 });
 

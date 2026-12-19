@@ -14,10 +14,8 @@ test("la suppression d'un compte reste strictement administrateur et transaction
   assert.match(source, /select id, email, role, is_admin, status from users where id = \$1 for update/);
   assert.match(source, /assertActiveAdminCanBeRemoved/);
   assert.match(source, /delete from users where id = \$1/);
-  assert.match(source, /await client\.query\("commit"\)/);
-  assert.match(source, /await client\.query\("rollback"\)/);
+  assert.match(source, /withTransaction\(pool/);
   assert.match(source, /eventType: "account_deleted"/);
-  assert.match(source, /client\.release\(\)/);
 });
 
 test("server.js installe le module et les autres actions de cycle de vie restent explicites", () => {
