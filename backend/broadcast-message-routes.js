@@ -1,3 +1,6 @@
+import { withTransaction } from "./admin-users/database.js";
+import { sendHttpError } from "./http-error.js";
+
 export function installBroadcastMessageRoutes(app, { requireAuth, requireAdmin, pool }) {
   /**
    * Messages ponctuels diffusés par les administrateurs.
@@ -11,30 +14,27 @@ export function installBroadcastMessageRoutes(app, { requireAuth, requireAdmin, 
       return res.status(400).json({ error: "Le titre et le message doivent contenir au moins 3 caractères." });
     }
 
-    const client = await pool.connect();
     try {
-      await client.query("begin");
-      const messageResult = await client.query(
-        `insert into broadcast_messages (title, body, created_by)
-         values ($1, $2, $3)
-         returning id, title, body, created_at as "createdAt"`,
-        [title, body, Number(req.auth.user.id)],
-      );
-      const message = messageResult.rows[0];
-      const recipientsResult = await client.query(
-        `insert into broadcast_message_recipients (message_id, user_id)
-         select $1, id from users where status = 'active'
-         on conflict do nothing
-         returning user_id`,
-        [message.id],
-      );
-      await client.query("commit");
-      res.status(201).json({ ok: true, message, recipientCount: recipientsResult.rowCount });
+      const result = await withTransaction(pool, async (client) => {
+        const messageResult = await client.query(
+          `insert into broadcast_messages (title, body, created_by)
+           values ($1, $2, $3)
+           returning id, title, body, created_at as "createdAt"`,
+          [title, body, Number(req.auth.user.id)],
+        );
+        const message = messageResult.rows[0];
+        const recipientsResult = await client.query(
+          `insert into broadcast_message_recipients (message_id, user_id)
+           select $1, id from users where status = 'active'
+           on conflict do nothing
+           returning user_id`,
+          [message.id],
+        );
+        return { ok: true, message, recipientCount: recipientsResult.rowCount };
+      });
+      res.status(201).json(result);
     } catch (error) {
-      await client.query("rollback");
-      res.status(500).json({ error: error.message || "Diffusion du message impossible" });
-    } finally {
-      client.release();
+      return sendHttpError(res, error, "Diffusion du message impossible");
     }
   });
 

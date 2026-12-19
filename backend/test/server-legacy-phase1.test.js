@@ -8,6 +8,7 @@ const routeManagementSource = await readFile(new URL("../route-management-routes
 const routeCoreSource = await readFile(new URL("../route-core-routes.js", import.meta.url), "utf8");
 const routeVideoSource = await readFile(new URL("../route-video-routes.js", import.meta.url), "utf8");
 const realisationManagementSource = await readFile(new URL("../realisation-management-routes.js", import.meta.url), "utf8");
+const realisationCrudSource = await readFile(new URL("../realisation-crud-routes.js", import.meta.url), "utf8");
 const sessionReadSource = await readFile(new URL("../session-read-routes.js", import.meta.url), "utf8");
 const participantCreationSource = await readFile(new URL("../participant-creation-route.js", import.meta.url), "utf8");
 const broadcastMessageSource = await readFile(new URL("../broadcast-message-routes.js", import.meta.url), "utf8");
@@ -70,9 +71,10 @@ test("les routes actives restent implémentées dans des modules explicites", ()
   assert.match(sessionReadSource, /app\.delete\("\/sessions\/:id", requireAuth, requireAdmin, async/);
 
   assert.match(serverSource, /installRealisationManagementRoutes\(app, \{ requireAuth, pool \}\)/);
-  assert.match(realisationManagementSource, /app\.post\("\/realisations", requireAuth, async/);
-  assert.match(realisationManagementSource, /app\.put\("\/realisations\/:id", requireAuth, async/);
-  assert.match(realisationManagementSource, /app\.delete\("\/realisations\/:id", requireAuth, async/);
+  assert.match(realisationManagementSource, /installRealisationCrudRoutes\(app, \{ requireAuth, pool \}\)/);
+  assert.match(realisationCrudSource, /app\.post\("\/realisations", requireAuth, async/);
+  assert.match(realisationCrudSource, /app\.put\("\/realisations\/:id", requireAuth, async/);
+  assert.match(realisationCrudSource, /app\.delete\("\/realisations\/:id", requireAuth, async/);
 
   assert.match(serverSource, /installRouteManagementRoutes\(app, \{ requireAuth, requireAdmin, pool \}\)/);
   assert.match(routeManagementSource, /installRouteCoreRoutes\(app, dependencies\)/);

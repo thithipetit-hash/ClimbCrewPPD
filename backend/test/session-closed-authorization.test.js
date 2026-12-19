@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertSessionCapacity, evaluateSessionMutation } from "../admin-users/session-authorization-service.js";
+import {
+  assertSessionCapacity,
+  canMutateSessionParticipant,
+  evaluateSessionMutation,
+} from "../admin-users/session-authorization-service.js";
 
 function baseSession(overrides = {}) {
   return {
@@ -26,6 +30,27 @@ function requestedSession(overrides = {}) {
     ...overrides,
   };
 }
+
+test("la mutation dédiée autorise son propre participant, un encadrant ou un administrateur", () => {
+  assert.equal(canMutateSessionParticipant({
+    targetParticipantId: "42",
+    actorParticipantId: "42",
+  }), true);
+  assert.equal(canMutateSessionParticipant({
+    targetParticipantId: "99",
+    actorParticipantId: "42",
+  }), false);
+  assert.equal(canMutateSessionParticipant({
+    targetParticipantId: "99",
+    actorParticipantId: "42",
+    canManageSession: true,
+  }), true);
+  assert.equal(canMutateSessionParticipant({
+    targetParticipantId: "99",
+    actorParticipantId: "42",
+    isAdmin: true,
+  }), true);
+});
 
 test("un membre ne peut pas rejoindre une séance fermée", () => {
   const result = evaluateSessionMutation({
@@ -65,7 +90,7 @@ test("un membre standard ne peut ni changer le type ni le rôle de séance", () 
   assert.match(roleChange.error, /encadrants ou référents/i);
 });
 
-test("un membre peut inscrire puis désinscrire un autre grimpeur sur une séance ouverte", () => {
+test("un membre ne peut pas inscrire ou désinscrire un autre grimpeur", () => {
   const addResult = evaluateSessionMutation({
     existingSession: baseSession({ status: "libre" }),
     requestedSession: requestedSession({ status: "libre", participantIds: ["99"] }),
@@ -74,8 +99,9 @@ test("un membre peut inscrire puis désinscrire un autre grimpeur sur une séanc
     isAdmin: false,
   });
 
-  assert.equal(addResult.allowed, true);
-  assert.deepEqual(addResult.participantJoins, ["99"]);
+  assert.equal(addResult.allowed, false);
+  assert.equal(addResult.status, 403);
+  assert.match(addResult.error, /propre inscription/i);
 
   const removeResult = evaluateSessionMutation({
     existingSession: baseSession({ status: "libre" }),
@@ -85,8 +111,9 @@ test("un membre peut inscrire puis désinscrire un autre grimpeur sur une séanc
     isAdmin: false,
   });
 
-  assert.equal(removeResult.allowed, true);
-  assert.deepEqual(removeResult.participantLeaves, ["99"]);
+  assert.equal(removeResult.allowed, false);
+  assert.equal(removeResult.status, 403);
+  assert.match(removeResult.error, /propre inscription/i);
 });
 
 test("un membre ne peut pas inscrire un autre grimpeur sur une séance fermée", () => {
@@ -99,8 +126,8 @@ test("un membre ne peut pas inscrire un autre grimpeur sur une séance fermée",
   });
 
   assert.equal(result.allowed, false);
-  assert.equal(result.status, 409);
-  assert.match(result.error, /séance est fermée/i);
+  assert.equal(result.status, 403);
+  assert.match(result.error, /propre inscription/i);
 });
 
 test("un membre déjà inscrit peut toujours quitter une séance fermée", () => {

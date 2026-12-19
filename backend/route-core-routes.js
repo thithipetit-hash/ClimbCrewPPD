@@ -1,5 +1,8 @@
 import { validateRoutePayload } from "./validation.js";
 import { routeDbToApi } from "./route-serialization.js";
+import { withTransaction } from "./admin-users/database.js";
+import { httpError, sendHttpError } from "./http-error.js";
+import { setAuthenticatedCache } from "./cache-policy.js";
 
 function ropeDbToApi(row) {
   return {
@@ -53,6 +56,7 @@ export function installRouteCoreRoutes(app, { requireAuth, requireAdmin, pool })
   app.get("/ropes", requireAuth, async (_req, res) => {
     try {
       const result = await pool.query(`select numero_corde, actif, couleur_corde from ropes order by numero_corde asc`);
+      setAuthenticatedCache(res, 300);
       res.json(result.rows.map(ropeDbToApi));
     } catch (error) {
       console.error("GET /ropes", error);
@@ -69,6 +73,7 @@ export function installRouteCoreRoutes(app, { requireAuth, requireAdmin, pool })
         group by r.id
         order by r.numero_corde asc nulls last, r.numero_voie_unique asc
       `);
+      setAuthenticatedCache(res, 300);
       res.json(result.rows.map(routeDbToApi));
     } catch (error) {
       console.error("GET /routes", error);
@@ -153,42 +158,35 @@ export function installRouteCoreRoutes(app, { requireAuth, requireAdmin, pool })
   });
 
   app.delete("/routes/:id", requireAuth, requireAdmin, async (req, res) => {
-    const client = await pool.connect();
     try {
-      await client.query("begin");
-      const routeResult = await client.query("select * from routes where id = $1 for update", [req.params.id]);
-      if (!routeResult.rowCount) {
-        await client.query("rollback");
-        return res.status(404).json({ error: "Voie introuvable" });
-      }
+      const result = await withTransaction(pool, async (client) => {
+        const routeResult = await client.query("select * from routes where id = $1 for update", [req.params.id]);
+        if (!routeResult.rowCount) throw httpError(404, "Voie introuvable");
 
-      const realisationsResult = await client.query(
-        "select count(*)::integer as count from realisations where voie_id = $1",
-        [req.params.id],
-      );
-      const retainedRealisations = Number(realisationsResult.rows[0]?.count || 0);
-      if (retainedRealisations > 0) {
-        const archived = await client.query(
-          "update routes set active = false, updated_at = now() where id = $1 returning *",
+        const realisationsResult = await client.query(
+          "select count(*)::integer as count from realisations where voie_id = $1",
           [req.params.id],
         );
-        await client.query("commit");
-        return res.json({
-          ok: true,
-          archived: true,
-          retainedRealisations,
-          route: routeDbToApi(archived.rows[0]),
-        });
-      }
+        const retainedRealisations = Number(realisationsResult.rows[0]?.count || 0);
+        if (retainedRealisations > 0) {
+          const archived = await client.query(
+            "update routes set active = false, updated_at = now() where id = $1 returning *",
+            [req.params.id],
+          );
+          return {
+            ok: true,
+            archived: true,
+            retainedRealisations,
+            route: routeDbToApi(archived.rows[0]),
+          };
+        }
 
-      await client.query("delete from routes where id = $1", [req.params.id]);
-      await client.query("commit");
-      return res.json({ ok: true, archived: false, deletedRealisations: 0 });
+        await client.query("delete from routes where id = $1", [req.params.id]);
+        return { ok: true, archived: false, deletedRealisations: 0 };
+      });
+      return res.json(result);
     } catch (error) {
-      await client.query("rollback");
-      return res.status(500).json({ error: error.message || "Suppression de la voie impossible" });
-    } finally {
-      client.release();
+      return sendHttpError(res, error, "Suppression de la voie impossible");
     }
   });
 }

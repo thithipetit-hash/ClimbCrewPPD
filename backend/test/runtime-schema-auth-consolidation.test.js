@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { installExpress4AsyncSafety } from "../middleware/http-stack.js";
 
 const routeVideoSource = await readFile(new URL("../route-management-routes.js", import.meta.url), "utf8");
-const realisationVideoSource = await readFile(new URL("../realisation-management-routes.js", import.meta.url), "utf8");
+const realisationVideoSource = await readFile(new URL("../realisation-video-routes.js", import.meta.url), "utf8");
 const databaseSource = await readFile(new URL("../admin-users/database.js", import.meta.url), "utf8");
 const explicitRoutesSource = await readFile(new URL("../admin-users/explicit-routes.js", import.meta.url), "utf8");
 const backupRoutesSource = await readFile(new URL("../backup-routes.js", import.meta.url), "utf8");

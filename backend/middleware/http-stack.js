@@ -92,6 +92,8 @@ export function requestPerformanceRecord(req, res, durationMs) {
     status: Number(res?.statusCode) || 0,
     durationMs: Math.round(normalizedDuration * 10) / 10,
     slow: normalizedDuration >= SLOW_REQUEST_THRESHOLD_MS,
+    userId: req?.auth?.user?.id ?? null,
+    contentLength: Number(res?.getHeader?.("content-length") || 0),
   };
 }
 
@@ -148,7 +150,7 @@ function markAccountRequestStage(stage) {
   };
 }
 
-function installProductionRequestMetrics(req, res, next) {
+function installRequestMetrics(req, res, next) {
   const startedAt = process.hrtime.bigint();
   res.once("finish", () => {
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
@@ -244,9 +246,7 @@ export function installHttpStack(app, config, { isSafeMethod, getClientIp }) {
     next();
   });
 
-  if (config.isProduction) {
-    app.use(installProductionRequestMetrics);
-  }
+  app.use(installRequestMetrics);
 
   app.use(markAccountRequestStage("http.prebody_guard"));
   app.use(preBodyRequestGuard);

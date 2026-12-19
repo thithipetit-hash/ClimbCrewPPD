@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const source = await readFile(new URL("../realisation-management-routes.js", import.meta.url), "utf8");
+const source = await readFile(new URL("../realisation-video-routes.js", import.meta.url), "utf8");
+const service = await readFile(new URL("../realisation-video-service.js", import.meta.url), "utf8");
 const videoPolicy = await readFile(new URL("../video-upload-policy.js", import.meta.url), "utf8");
 const migration = await readFile(new URL("../database/migrations/007_runtime_schema_consolidation.sql", import.meta.url), "utf8");
 
 test("les vidéos chargées depuis Profil mémorisent leur réalisation source", () => {
   assert.match(migration, /source_realisation_id text/);
-  assert.match(source, /insert into route_videos \(id, route_id, file_name, mime_type, content, source_realisation_id\)/);
+  assert.match(service, /insert into route_videos \(id, route_id, file_name, mime_type, content, source_realisation_id\)/);
 });
 
 test("le backend reçoit des blocs sous 1 Mio puis les assemble sans double copie Node", () => {

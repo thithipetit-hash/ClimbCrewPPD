@@ -19,3 +19,22 @@ export function getPool() {
   }
   return sharedPool;
 }
+
+export async function withTransaction(pool, callback, { isolationLevel = null } = {}) {
+  const client = await pool.connect();
+  try {
+    if (isolationLevel) {
+      await client.query(`begin isolation level ${isolationLevel}`);
+    } else {
+      await client.query("begin");
+    }
+    const result = await callback(client);
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}

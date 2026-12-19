@@ -7,23 +7,9 @@ import BroadcastMessageModal from "./components/BroadcastMessageModal.jsx";
 import RealisationModal from "./components/RealisationModal.jsx";
 import SessionCard from "./components/SessionCard.jsx";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
-import FaqSection from "./sections/FaqSection.jsx";
-import Inscriptions from "./pages/Inscriptions.jsx";
-import Voies from "./pages/Voies.jsx";
-import Progression from "./pages/Progression.jsx";
-import Profil from "./pages/Profil.jsx";
-import Competences from "./pages/Competences.jsx";
-import AnalyseVideo from "./pages/AnalyseVideo.jsx";
-import Chat from "./pages/Chat.jsx";
-import Parametres from "./pages/Parametres.jsx";
-import Administration from "./pages/Administration.jsx";
-import GestionComptes from "./pages/GestionComptes.jsx";
-import DonneesUtilisateurs from "./pages/DonneesUtilisateurs.jsx";
-import Logs from "./pages/Logs.jsx";
-import Statistiques from "./pages/Statistiques.jsx";
-import WallOfFame from "./pages/WallOfFame.jsx";
+import AppTabContent from "./components/AppTabContent.jsx";
 
-import { THEME_OPTIONS, THEME_PREFERENCE_KEY } from "./lib/theme.js";
+import { THEME_PREFERENCE_KEY } from "./lib/theme.js";
 import { TABS } from "./lib/ui-config.js";
 import {
   MAX_PARTICIPANTS,
@@ -1234,222 +1220,40 @@ async function handleThemePreferenceChange(nextTheme) {
             <button type="button" disabled={offlineRealisations.syncing || !offlineRealisations.online} onClick={offlineRealisations.retry}>Synchroniser</button>
           </div>
         )}
-        {tab === "inscriptions" && (
-          <Inscriptions
-            viewMode={viewMode}
-            setViewMode={setViewMode}
-            selectedDate={selectedDate}
-            setSelectedDate={setSelectedDate}
-            ensureSessionsForDate={ensureSessionsForDate}
-            daySessions={daySessions}
-            weekSessions={weekSessions}
-            renderSessionCard={renderSessionCard}
-          />
-        )}
-
-        {tab === "voies" && (
-          <Voies
-            adminUnlocked={adminUnlocked}
-            newRoute={newRoute}
-            setNewRoute={setNewRoute}
-            addRoute={addRoute}
-            routeError={routeError}
-            routeDisplayGroups={routeDisplayGroups}
-            routeSortMode={routeSortMode}
-            setRouteSortMode={setRouteSortMode}
-            routeRatingsById={routeRatingsById}
-            routeAggregatesById={routeAggregatesById}
-            allRealisations={state.realisations}
-            openRealisationModal={openRealisationModal}
-            selectedParticipantProgress={state.selectedParticipantProgress}
-            editingRouteId={editingRouteId}
-            routeEditDraft={routeEditDraft}
-            setRouteEditDraft={setRouteEditDraft}
-            startRouteEdition={startRouteEdition}
-            saveRouteEdition={saveRouteEdition}
-            cancelRouteEdition={cancelRouteEdition}
-            deleteRoute={deleteRoute}
-            savingRouteId={savingRouteId}
-            participants={state.participants}
-          />
-        )}
-
-        {tab === "progression" && (
-          <Progression
-            selectedParticipantProgress={state.selectedParticipantProgress}
-            selectedParticipant={participantsById[state.selectedParticipantProgress] || null}
-            setState={setState}
-            selectedRouteProgress={selectedRouteProgress}
-            setSelectedRouteProgress={setSelectedRouteProgress}
-            alphabeticalParticipants={alphabeticalParticipants}
-            routes={state.routes}
-            routesById={routesById}
-            openRealisationModal={openRealisationModal}
-            participantProgressStats={participantProgressStats}
-            pointsByParticipantId={pointsByParticipantId}
-            selectedParticipantRealisations={selectedParticipantRealisations}
-            progressViewRealisations={progressViewRealisations}
-            participantsById={participantsById}
-            getParticipantSessions={getParticipantSessions}
-            cprByParticipantId={cprByParticipantId}
-            deleteRealisation={deleteRealisation}
-            updateRealisation={updateRealisation}
-            routeAggregatesById={routeAggregatesById}
-            expandedRealisationIds={expandedRealisationIds}
-            setRealisationExpanded={setRealisationExpanded}
-            allProgressRealisationsExpanded={allProgressRealisationsExpanded}
-            toggleAllProgressRealisations={toggleAllProgressRealisations}
-            allRealisations={state.realisations}
-            myParticipantId={myParticipantId}
-            isAdmin={authUser?.role === "admin"}
-            onKudosChanged={() => reloadApiState({ isMounted: () => true })}
-          />
-        )}
-
-        {tab === "mon_profil" && (
-          <Profil
-            USE_API={USE_API}
-            authUser={authUser}
-            myParticipant={myParticipant}
-            myParticipantId={myParticipantId}
-            myRealisations={myRealisations}
-            allRealisations={state.realisations}
-            myProfileStats={myProfileStats}
-            cprByParticipantId={cprByParticipantId}
-            pointsByParticipantId={pointsByParticipantId}
-            sessionStats={sessionStats}
-            routesById={routesById}
-            getParticipantSessions={getParticipantSessions}
-            getPassportStyle={getPassportStyle}
-            getPassportDotStyle={getPassportDotStyle}
-            normalizePassport={normalizePassport}
-            updateMyProfile={updateMyProfile}
-            onRecalculateStats={() => recalculateOwnStatisticsAndCpr({ participantId: myParticipantId, reloadApiState })}
-            exportMyRealisationsCsv={exportMyRealisationsCsv}
-            onTheCragImported={() => reloadApiState({ isMounted: () => true })}
-            onRealisationsChanged={() => reloadApiState({ isMounted: () => true })}
-            octoberPumpkinSalt={octoberPumpkinSalt}
-          />
-        )}
-
-        {tab === "competences" && <Competences accountId={authUser?.id} />}
-
-        {tab === "analyse_video" && (
-          <AnalyseVideo
-            myRealisations={myRealisations}
-            routesById={routesById}
-            onUpdate={updateRealisation}
-            onRefresh={() => reloadApiState({ isMounted: () => true })}
-          />
-        )}
-
-        {tab === "chat" && (
-          <Chat
-            myParticipantId={myParticipantId}
-            participants={state.participants}
-            canPin={authUser?.role === "admin"}
-            octoberPumpkinSalt={octoberPumpkinSalt}
-          />
-        )}
-
-        {tab === "parametres" && (
-          <Parametres
-            USE_API={USE_API}
-            authUser={authUser}
-            changePassword={changePassword}
-            requestEmailChange={requestEmailChange}
-            themePreference={themePreference}
-            onThemePreferenceChange={handleThemePreferenceChange}
-            themeOptions={THEME_OPTIONS}
-          />
-        )}
-
-        {tab === "administration" && (
-          <Administration
-            adminUnlocked={adminUnlocked}
-            adminInput={adminInput}
-            setAdminInput={setAdminInput}
-            unlockAdmin={unlockAdmin}
-            adminError={adminError}
-            newParticipant={newParticipant}
-            setNewParticipant={setNewParticipant}
-            addParticipant={addParticipant}
-            adminParticipants={adminParticipants}
-            updateParticipant={updateParticipant}
-            deleteParticipant={deleteParticipant}
-            publishBroadcastMessage={publishBroadcastMessage}
-          />
-        )}
-
-        {tab === "donnees_utilisateurs" && <DonneesUtilisateurs participants={adminParticipants} sessions={state.sessions} onSaved={reloadApiState} newParticipant={newParticipant} setNewParticipant={setNewParticipant} addParticipant={addParticipant} />}
-
-        {tab === "gestion_comptes" && (
-          <GestionComptes
-            USE_API={USE_API}
-            canManageAccountsAndLogs={canManageAccountsAndLogs}
-            loadAdminAccessData={loadAdminAccessData}
-            generatedResetToken={generatedResetToken}
-            adminAuthUsers={adminAuthUsers}
-            approveAccessRequest={approveAccessRequest}
-            revokeUserAccess={revokeUserAccess}
-            reactivateUserAccess={reactivateUserAccess}
-            generatePasswordResetToken={generatePasswordResetToken}
-            deleteUserAccount={deleteUserAccount}
-            authUser={authUser}
-          />
-        )}
-
-        {tab === "logs" && (
-          <Logs
-            USE_API={USE_API}
-            canManageAccountsAndLogs={canManageAccountsAndLogs}
-            adminAccessLogs={adminAccessLogs}
-            onRefreshLogs={loadAdminAccessData}
-            exportAllData={exportAllData}
-            importJsonFile={importJsonFile}
-            importMessage={importMessage}
-          />
-        )}
-
-        {tab === "statistiques" && (
-          <Statistiques
-            sessionStats={sessionStats}
-            topRouteRankings={topRouteRankings}
-            leadRealisationStats={leadRealisationStats}
-            routes={state.routes}
-            sessions={state.sessions}
-            realisations={state.realisations}
-            formatRouteName={formatRouteName}
-            statsSortField={statsSortField}
-            setStatsSortField={setStatsSortField}
-            statsSortDirection={statsSortDirection}
-            setStatsSortDirection={setStatsSortDirection}
-            sortedStatsParticipants={sortedStatsParticipants}
-            getPassportStyle={getPassportStyle}
-            getPassportDotStyle={getPassportDotStyle}
-            normalizePassport={normalizePassport}
-            cprByParticipantId={cprByParticipantId}
-            formatPoints={formatPoints}
-            pointsByParticipantId={pointsByParticipantId}
-          />
-        )}
-
-        {tab === "wall_of_fame" && (
-          <WallOfFame
-            wallOfFameCategories={wallOfFameCategories}
-            getPassportStyle={getPassportStyle}
-            getPassportDotStyle={getPassportDotStyle}
-            normalizePassport={normalizePassport}
-            wallOfFameSexFilter={wallOfFameSexFilter}
-            setWallOfFameSexFilter={setWallOfFameSexFilter}
-            wallOfFameAgeFilter={wallOfFameAgeFilter}
-            setWallOfFameAgeFilter={setWallOfFameAgeFilter}
-          />
-        )}
-
-        {tab === "faq" && (
-          <FaqSection APP_VERSION={APP_VERSION} canAccessAdminTabs={canAccessAdminTabs} USE_API={USE_API} authUser={authUser} />
-        )}
+        <AppTabContent
+          tab={tab}
+          context={{
+            viewMode, setViewMode, selectedDate, setSelectedDate,
+            ensureSessionsForDate, daySessions, weekSessions, renderSessionCard,
+            adminUnlocked, newRoute, setNewRoute, addRoute, routeError,
+            routeDisplayGroups, routeSortMode, setRouteSortMode, routeRatingsById,
+            routeAggregatesById, openRealisationModal, editingRouteId, routeEditDraft,
+            setRouteEditDraft, startRouteEdition, saveRouteEdition, cancelRouteEdition,
+            deleteRoute, savingRouteId, state, setState, participantsById,
+            selectedRouteProgress, setSelectedRouteProgress, alphabeticalParticipants,
+            routesById, participantProgressStats, pointsByParticipantId,
+            selectedParticipantRealisations, progressViewRealisations, getParticipantSessions,
+            cprByParticipantId, deleteRealisation, updateRealisation,
+            expandedRealisationIds, setRealisationExpanded, allProgressRealisationsExpanded,
+            toggleAllProgressRealisations, myParticipantId, reloadApiState,
+            USE_API, authUser, myParticipant, myRealisations, myProfileStats,
+            sessionStats, getPassportStyle, getPassportDotStyle, normalizePassport,
+            updateMyProfile, recalculateOwnStatisticsAndCpr, exportMyRealisationsCsv,
+            octoberPumpkinSalt, changePassword, requestEmailChange, themePreference,
+            handleThemePreferenceChange, adminInput, setAdminInput, unlockAdmin,
+            adminError, newParticipant, setNewParticipant, addParticipant, adminParticipants,
+            updateParticipant, deleteParticipant, publishBroadcastMessage,
+            canManageAccountsAndLogs, loadAdminAccessData, generatedResetToken,
+            adminAuthUsers, approveAccessRequest, revokeUserAccess, reactivateUserAccess,
+            generatePasswordResetToken, deleteUserAccount, adminAccessLogs,
+            exportAllData, importJsonFile, importMessage, topRouteRankings,
+            leadRealisationStats, statsSortField, setStatsSortField,
+            statsSortDirection, setStatsSortDirection, sortedStatsParticipants,
+            formatRouteName, formatPoints, wallOfFameCategories,
+            wallOfFameSexFilter, setWallOfFameSexFilter,
+            wallOfFameAgeFilter, setWallOfFameAgeFilter, canAccessAdminTabs,
+          }}
+        />
 
 
 

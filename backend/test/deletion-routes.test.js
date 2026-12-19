@@ -17,8 +17,7 @@ test("les suppressions administratives sont protégées et transactionnelles", a
   assert.match(routeCore, /select count\(\*\)::integer as count from realisations where voie_id = \$1/);
   assert.match(routeCore, /update routes set active = false/);
   assert.match(routeCore, /archived: true/);
-  assert.match(routeCore, /await client\.query\("commit"\)/);
-  assert.match(routeCore, /await client\.query\("rollback"\)/);
+  assert.match(routeCore, /withTransaction\(pool/);
 
   assert.match(server, /installAdminAccountDeleteRoute\(app, \{ requireAuth, requireAdmin, pool, logAccess \}\)/);
   assert.match(accountDelete, /app\.delete\("\/admin\/auth\/users\/:id", requireAuth, requireAdmin/);
@@ -26,8 +25,7 @@ test("les suppressions administratives sont protégées et transactionnelles", a
   assert.match(accountDelete, /Le dernier compte administrateur actif ne peut pas être supprimé/);
   assert.match(accountDelete, /select id, email, role, is_admin, status from users where id = \$1 for update/);
   assert.match(accountDelete, /assertActiveAdminCanBeRemoved/);
-  assert.match(accountDelete, /await client\.query\("commit"\)/);
-  assert.match(accountDelete, /await client\.query\("rollback"\)/);
+  assert.match(accountDelete, /withTransaction\(pool/);
 
   assert.match(explicitRoutes, /app\.delete\("\/participants\/:id", requireAuth, requireAdmin, deleteParticipantSafely\)/);
   assert.match(participantLifecycle, /select id, email, status, role, is_admin from users where participant_id = \$1/);
