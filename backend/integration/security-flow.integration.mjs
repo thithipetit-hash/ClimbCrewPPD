@@ -176,6 +176,16 @@ async function run() {
     assert.deepEqual(Buffer.from(await file.arrayBuffer()), content);
   }
 
+  // Existing active accounts missing an assignment must be recovered without
+  // requiring an ascent or changing an already assigned team.
+  await pool.query("delete from team_challenge_2027_members where participant_id = $1", [participantId]);
+  await pool.query("select backfill_team_challenge_2027_members()");
+  const assignedTeam = await pool.query("select team from team_challenge_2027_members where participant_id = $1", [participantId]);
+  assert.equal(assignedTeam.rowCount, 1);
+  await pool.query("select backfill_team_challenge_2027_members()");
+  const unchangedTeam = await pool.query("select team from team_challenge_2027_members where participant_id = $1", [participantId]);
+  assert.deepEqual(unchangedTeam.rows, assignedTeam.rows);
+
   const ownTeam = await jsonRequest(`/team-challenge-2027/members/${participantId}`, {
     cookies: member.cookies,
   });

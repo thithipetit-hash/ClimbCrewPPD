@@ -1,6 +1,7 @@
 import React from "react";
 import Button from "../components/Button.jsx";
-import { apiFetch } from "../lib/api.js";
+import TeamChallenge2027 from "../components/TeamChallenge2027.jsx";
+import { USE_API, apiFetch } from "../lib/api.js";
 
 function localTodayIso() {
   const now = new Date();
@@ -196,6 +197,8 @@ export default function Challenges({ isAdmin = false }) {
           </span>
         </div>
       </div>
+
+      {USE_API && <TeamChallenge2027 />}
 
       {isAdmin && (
         <details className="card">
