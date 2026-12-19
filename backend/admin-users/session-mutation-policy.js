@@ -30,17 +30,6 @@ export function symmetricDifference(left, right) {
   return changed;
 }
 
-export function canMutateSessionParticipant({
-  targetParticipantId,
-  actorParticipantId,
-  isAdmin = false,
-  canManageSession = false,
-}) {
-  const targetId = normalizedId(targetParticipantId);
-  const actorId = normalizedId(actorParticipantId);
-  return isAdmin || canManageSession || (Boolean(actorId) && targetId === actorId);
-}
-
 /**
  * Politique d'autorisation indépendante de PostgreSQL, afin d'être testable.
  *
@@ -48,8 +37,7 @@ export function canMutateSessionParticipant({
  * - séance libre : le responsable sélectionné doit être référent ;
  * - séance encadrée : le responsable sélectionné doit être encadrant ;
  * - administrateur : peut gérer les données de séance, mais un changement de type reste réservé à un encadrant/référent ;
- * - tout utilisateur peut inscrire ou désinscrire uniquement son propre participant ;
- * - les encadrants ou référents peuvent gérer les inscriptions des autres participants ;
+ * - tout utilisateur associé à un grimpeur peut inscrire ou désinscrire un participant ;
  * - une séance fermée refuse toute nouvelle inscription non administrateur.
  */
 export function evaluateSessionMutation({
@@ -183,19 +171,6 @@ export function evaluateSessionMutation({
   const participantLeaves = [...previous].filter((participantId) => !requested.has(participantId));
   const actorJoins = requested.has(actorId) && !previous.has(actorId);
   const actorLeaves = previous.has(actorId) && !requested.has(actorId);
-  if (
-    !canManageSession
-    && (
-      participantJoins.some((participantId) => participantId !== actorId)
-      || participantLeaves.some((participantId) => participantId !== actorId)
-    )
-  ) {
-    return {
-      allowed: false,
-      status: 403,
-      error: "Vous ne pouvez modifier que votre propre inscription.",
-    };
-  }
   if (participantJoins.length > 0 && requestedStatus === "fermee") {
     return {
       allowed: false,

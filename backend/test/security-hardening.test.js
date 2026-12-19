@@ -40,7 +40,7 @@ test("la production refuse server.js sans préchargement sécurité", () => {
   }), true);
 });
 
-test("un membre standard ne peut gérer que sa propre inscription", () => {
+test("un membre standard peut gérer les inscriptions des autres participants", () => {
   const addition = evaluateSessionMutation({
     existingSession,
     requestedSession: requested({ participantIds: ["20", "21", "22"] }),
@@ -57,9 +57,9 @@ test("un membre standard ne peut gérer que sa propre inscription", () => {
     previousParticipantIds: ["20", "21"],
     actorParticipantId: "22",
   });
-  assert.equal(replacement.allowed, false);
-  assert.equal(replacement.status, 403);
-  assert.match(replacement.error, /propre inscription/i);
+  assert.equal(replacement.allowed, true);
+  assert.deepEqual(replacement.participantJoins, ["22"]);
+  assert.deepEqual(replacement.participantLeaves, ["21"]);
 });
 
 test("seuls les référents et encadrants peuvent changer le type de séance", () => {
